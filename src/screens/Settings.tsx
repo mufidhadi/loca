@@ -63,7 +63,11 @@ export default function Settings({
       } else if (status === 'ignored') setTestResult('Diabaikan: teks tidak tampak seperti transaksi keuangan (tanpa nominal rupiah).');
       else if (status === 'skipped') setTestResult('Needle menilai teks ini bukan transaksi keuangan.');
       else if (status === 'no_model') setTestResult('Model Needle belum diunduh.');
-      else if (status === 'duplicate') setTestResult('Notifikasi yang sama baru saja diproses.');
+      else if (status === 'duplicate') {
+        setTestResult(res.duplicateOf
+          ? `Duplikat: transaksi serupa (#${res.duplicateOf}) sudah tercatat — notifikasi ini dilewati.`
+          : 'Notifikasi yang sama baru saja diproses.');
+      }
       else setTestResult(`Status: ${status}${res.error ? ' · ' + res.error : ''}`);
       await refresh();
       await loadNotif();
@@ -90,6 +94,7 @@ export default function Settings({
   const STATUS_LABEL: Record<string, string> = {
     processed: 'dicatat',
     needs_approval: 'approval',
+    duplicate_transaction: 'duplikat',
     low_confidence: 'ditolak',
     ignored: 'diabaikan',
     skipped: 'dilewati',
@@ -193,7 +198,7 @@ export default function Settings({
                 <Typography type="body-xs" style={{color: C.text, flex: 1}} numberOfLines={1}>
                   {l.title || l.packageName}: {l.content}
                 </Typography>
-                <Typography type="body-xs" style={{color: l.status === 'processed' ? C.success : l.status === 'needs_approval' ? C.warning : C.muted}}>{STATUS_LABEL[l.status] ?? l.status}</Typography>
+                <Typography type="body-xs" style={{color: l.status === 'processed' ? C.success : l.status === 'needs_approval' || l.status === 'duplicate_transaction' ? C.warning : C.muted}}>{STATUS_LABEL[l.status] ?? l.status}</Typography>
               </View>
             ))}
           </View>

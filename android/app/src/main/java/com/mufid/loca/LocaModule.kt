@@ -484,6 +484,11 @@ class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJava
     }
 
     @ReactMethod
+    fun simulateNotificationFrom(pkg: String, title: String, text: String, promise: Promise) = run(promise) {
+        LocaNotificationListenerService.handleNotification(ctx(), pkg.ifBlank { "simulasi" }, title, text).toString()
+    }
+
+    @ReactMethod
     fun getPendingNotifications(promise: Promise) = run(promise) {
         val c = LocaDb.get(ctx()).readableDatabase.rawQuery(
             "SELECT id, package_name, title, content, received_at, status, transaction_id FROM notification_log ORDER BY id DESC LIMIT 30",

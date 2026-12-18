@@ -32,6 +32,8 @@ object LocaExtract {
     private val BAD_MERCHANTS = setOf(
         "", "kamu", "anda", "saya", "kami", "kamu membayar", "anda membayar", "kamu menerima", "anda menerima",
         "pembayaran", "pembelian", "transaksi", "transaksi berhasil", "berhasil", "notifikasi",
+        "kamu baru", "kamu baru aja", "kamu baru saja", "kamu telah", "kamu sudah", "kamu berhasil",
+        "anda baru", "anda baru aja", "anda baru saja", "anda telah", "anda sudah", "anda berhasil",
     )
 
     // ---------------- notification pre-filter & money normalization ----------------
@@ -134,8 +136,8 @@ object LocaExtract {
         return normCategory(modelCategory)
     }
 
-    private val MERCHANT_KE_RE = Regex("(?i)\\b(?:ke|di)\\s+([A-Za-z][A-Za-z0-9'&.\\- ]{1,38}?)(?=\\s+(?:berhasil|sebesar|untuk|kategori|senilai|via|pada|tanggal|dengan|sejumlah)\\b|[.,!\\n]|$)")
-    private val MERCHANT_DARI_RE = Regex("(?i)\\bdari\\s+([A-Za-z][A-Za-z0-9'&.\\- ]{1,38}?)(?=\\s+(?:berhasil|sebesar|untuk|kategori|senilai|via|pada|tanggal|dengan|sejumlah)\\b|[.,!\\n]|$)")
+    private val MERCHANT_KE_RE = Regex("(?i)\\b(?:ke|di)\\s+([A-Za-z][A-Za-z0-9'&.\\- ]{1,38}?)(?=\\s+(?:berhasil|sebesar|untuk|kategori|senilai|via|pada|tanggal|dengan|sejumlah|pake|pakai|lewat|menggunakan)\\b|[.,!\\n]|$)")
+    private val MERCHANT_DARI_RE = Regex("(?i)\\bdari\\s+([A-Za-z][A-Za-z0-9'&.\\- ]{1,38}?)(?=\\s+(?:berhasil|sebesar|untuk|kategori|senilai|via|pada|tanggal|dengan|sejumlah|pake|pakai|lewat|menggunakan)\\b|[.,!\\n]|$)")
 
     private fun refineMerchant(text: String, modelMerchant: String): String {
         val m = modelMerchant.trim().trim('.', ',', ';', ':')

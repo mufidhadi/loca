@@ -53,6 +53,8 @@ export const Loca = {
   openNotificationSettings: (): Promise<boolean> => N.openNotificationSettings(),
   simulateNotification: (title: string, text: string): Promise<string> =>
     N.simulateNotification(title, text),
+  simulateNotificationFrom: (pkg: string, title: string, text: string): Promise<string> =>
+    N.simulateNotificationFrom(pkg, title, text),
   getPendingNotifications: (): Promise<string> => N.getPendingNotifications(),
 
   // security

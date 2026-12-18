@@ -173,7 +173,7 @@ export default function Shell() {
     async (payloadJson: string) => {
       try {
         const p = JSON.parse(payloadJson);
-        const raw = await Loca.simulateNotification(p.title || 'Simulasi', p.text || '');
+        const raw = await Loca.simulateNotificationFrom(p.pkg || 'simulasi', p.title || 'Simulasi', p.text || '');
         const res = JSON.parse(raw);
         const st = res.status;
         const score = Math.round((res.confidence ?? 0) * 100);
@@ -181,6 +181,7 @@ export default function Shell() {
         if (st === 'processed') showToast(`Notifikasi dicatat (skor ${score}% ≥ ambang ${thr}%)`);
         else if (st === 'needs_approval') showToast(`Notifikasi perlu approval (skor ${score}% < ambang ${thr}%)`);
         else if (st === 'low_confidence') showToast(`Notifikasi ditolak: skor ${score}% < ambang ${thr}%`);
+        else if (st === 'duplicate') showToast(res.duplicateOf ? `Duplikat transaksi #${res.duplicateOf} — notifikasi dilewati` : 'Notifikasi duplikat diabaikan');
         else if (st === 'ignored') showToast('Notifikasi diabaikan (bukan transaksi keuangan)');
         else if (st === 'skipped') showToast('Needle menilai teks ini bukan transaksi');
         else showToast('Notifikasi: ' + st);

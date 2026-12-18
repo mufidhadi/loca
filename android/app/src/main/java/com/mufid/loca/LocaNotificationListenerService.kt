@@ -35,6 +35,7 @@ class LocaNotificationListenerService : NotificationListenerService() {
         private val executor = Executors.newSingleThreadExecutor()
         private val recent = ArrayDeque<String>()
         private val lock = Any()
+        private val commitLock = Any()
 
         /**
          * Process one notification text through Needle and insert a transaction if the model
@@ -90,42 +91,59 @@ class LocaNotificationListenerService : NotificationListenerService() {
                 result.put("status", "skipped")
                 return result
             }
+            val amount = draft.getDouble("amount")
+            val kind = draft.getString("kind")
+            val date = draft.getString("date")
+            val merchant = draft.optString("merchant", "")
             val confidence = draft.optDouble("confidence", 0.0)
             val prefs = LocaSettings.approval(ctx)
             val belowThreshold = confidence < prefs.threshold
             result.put("confidence", confidence)
             result.put("threshold", prefs.threshold)
-            if (belowThreshold && !prefs.allowBelowThreshold) {
-                // Below threshold and the user disabled "Need approval" capture: reject the input.
-                db.logNotification(pkg, title, content, "low_confidence", null, raw)
-                result.put("status", "low_confidence")
-                return result
-            }
-            try {
-                val status = if (belowThreshold) "pending" else "approved"
-                val tx = JSONObject()
-                    .put("amount", draft.getDouble("amount"))
-                    .put("kind", draft.getString("kind"))
-                    .put("categoryName", draft.getString("category"))
-                    .put("merchant", draft.getString("merchant"))
-                    .put("note", draft.optString("note", "").ifBlank { title })
-                    .put("date", draft.getString("date"))
-                    .put("source", "notification")
-                    .put("rawJson", raw)
-                    .put("status", status)
-                    .put("confidence", confidence)
-                val id = db.addTransaction(tx)
-                val logStatus = if (belowThreshold) "needs_approval" else "processed"
-                db.logNotification(pkg, title, content, logStatus, id, raw)
-                result.put("status", logStatus)
-                result.put("needsApproval", belowThreshold)
-                result.put("transactionId", id)
-                result.put("draft", draft)
-                LocaEvents.emit("locaTransactionsChanged", if (belowThreshold) "notification_pending" else "notification")
-            } catch (t: Throwable) {
-                db.logNotification(pkg, title, content, "error", null, raw)
-                result.put("status", "error")
-                result.put("error", t.message ?: "insert_failed")
+            val status = if (belowThreshold) "pending" else "approved"
+            val logStatus = if (belowThreshold) "needs_approval" else "processed"
+            val now = System.currentTimeMillis()
+            synchronized(commitLock) {
+                // Cross-notification dedupe (e.g. Tokopedia + GoPay reporting the same payment):
+                // same amount/kind/date within a time window, matched by merchant or text mention.
+                val duplicateOf = db.findDuplicateNotification(amount, kind, date, merchant, analysisText, now)
+                if (duplicateOf != null) {
+                    db.logNotification(pkg, title, content, "duplicate_transaction", duplicateOf, raw)
+                    result.put("status", "duplicate")
+                    result.put("duplicateOf", duplicateOf)
+                    result.put("needsApproval", belowThreshold)
+                    return result
+                }
+                if (belowThreshold && !prefs.allowBelowThreshold) {
+                    // Below threshold and the user disabled "Need approval" capture: reject the input.
+                    db.logNotification(pkg, title, content, "low_confidence", null, raw)
+                    result.put("status", "low_confidence")
+                    return result
+                }
+                try {
+                    val tx = JSONObject()
+                        .put("amount", amount)
+                        .put("kind", kind)
+                        .put("categoryName", draft.getString("category"))
+                        .put("merchant", merchant)
+                        .put("note", draft.optString("note", "").ifBlank { title })
+                        .put("date", date)
+                        .put("source", "notification")
+                        .put("rawJson", raw)
+                        .put("status", status)
+                        .put("confidence", confidence)
+                    val id = db.addTransaction(tx)
+                    db.logNotification(pkg, title, content, logStatus, id, raw)
+                    result.put("status", logStatus)
+                    result.put("needsApproval", belowThreshold)
+                    result.put("transactionId", id)
+                    result.put("draft", draft)
+                    LocaEvents.emit("locaTransactionsChanged", if (belowThreshold) "notification_pending" else "notification")
+                } catch (t: Throwable) {
+                    db.logNotification(pkg, title, content, "error", null, raw)
+                    result.put("status", "error")
+                    result.put("error", t.message ?: "insert_failed")
+                }
             }
             return result
         }

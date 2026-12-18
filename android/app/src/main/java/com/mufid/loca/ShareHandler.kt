@@ -90,7 +90,8 @@ object ShareHandler {
             "notify" -> {
                 val title = uri.getQueryParameter("title") ?: "Simulasi"
                 val text = uri.getQueryParameter("text") ?: return
-                val payload = org.json.JSONObject().put("title", title).put("text", text).toString()
+                val pkg = uri.getQueryParameter("pkg")?.takeIf { it.isNotBlank() } ?: "simulasi"
+                val payload = org.json.JSONObject().put("title", title).put("text", text).put("pkg", pkg).toString()
                 pendingNotify = payload
                 LocaEvents.emit("locaDebugNotify", payload)
             }

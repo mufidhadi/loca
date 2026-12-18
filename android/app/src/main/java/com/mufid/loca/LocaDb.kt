@@ -21,6 +21,17 @@ class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db",
             "Kesehatan", "Pendidikan", "Gaji", "Lainnya",
         )
 
+        // Words too generic to identify a merchant when comparing notifications.
+        private val DEDUP_GENERIC_WORDS = setOf(
+            "transaksi", "pembayaran", "pembelian", "belanja", "berhasil", "sukses", "notifikasi",
+            "kamu", "anda", "dengan", "untuk", "dari", "pada", "dalam", "via", "online", "store",
+            "toko", "shop", "indonesia", "tbk", "merchant", "penerima", "pengeluaran", "pemasukan",
+            "qris", "debit", "kredit", "kartu", "card", "rupiah", "jumlah", "total", "bayar",
+            "membayar", "beli", "membeli", "order", "pesanan", "saldo", "dompet", "digital",
+            "aplikasi", "terima", "kasih", "telah", "sudah", "sebesar", "harga", "biaya", "baru",
+            "kode", "referensi", "nomor",
+        )
+
         fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
         @Volatile
@@ -325,6 +336,76 @@ class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db",
         val idStrings = ids.map { it.toString() }
         val placeholders = idStrings.joinToString(",") { "?" }
         return writableDatabase.delete("transactions", "id IN ($placeholders)", idStrings.toTypedArray())
+    }
+
+    data class RecentNotificationTx(val id: Long, val merchant: String, val createdAt: Long, val content: String)
+
+    private fun normMerchant(s: String): String =
+        s.lowercase().replace(Regex("[^a-z0-9\\s]"), " ").replace(Regex("\\s+"), " ").trim()
+
+    private fun merchantWords(s: String): Set<String> =
+        normMerchant(s).split(" ").filter { it.length >= 3 && it !in DEDUP_GENERIC_WORDS }.toSet()
+
+    private fun words(s: String): Set<String> =
+        s.lowercase().replace(Regex("[^a-z0-9\\s]"), " ").split(Regex("\\s+")).filter { it.isNotEmpty() }.toSet()
+
+    /**
+     * Detects a duplicate notification transaction: same amount + kind + date, where
+     *  - within [sameMerchantWindowMs] (10 min): merchant names are similar OR one notification's
+     *    text mentions the other's merchant (e.g. Tokopedia + GoPay for the same checkout), OR
+     *  - within [rapidWindowMs] (2 min): identical amount/kind regardless of merchant (two apps
+     *    reporting one payment almost simultaneously).
+     * Returns the id of the existing transaction, or null when it is a genuinely new transaction.
+     */
+    @Synchronized
+    fun findDuplicateNotification(
+        amount: Double,
+        kind: String,
+        date: String,
+        merchant: String,
+        body: String,
+        nowMs: Long = System.currentTimeMillis(),
+        sameMerchantWindowMs: Long = 10 * 60_000L,
+        rapidWindowMs: Long = 2 * 60_000L,
+    ): Long? {
+        val since = nowMs - maxOf(sameMerchantWindowMs, rapidWindowMs)
+        val candidates = ArrayList<RecentNotificationTx>()
+        readableDatabase.rawQuery(
+            "SELECT t.id, t.merchant, t.created_at, COALESCE((SELECT content FROM notification_log l WHERE l.transaction_id = t.id ORDER BY l.id DESC LIMIT 1), '') " +
+                "FROM transactions t WHERE t.source = 'notification' AND ABS(t.amount - ?) < 0.5 AND t.kind = ? AND t.date = ? AND t.created_at >= ? " +
+                "ORDER BY t.created_at DESC",
+            arrayOf(amount.toString(), kind, date, since.toString()),
+        ).use { c ->
+            while (c.moveToNext()) {
+                candidates.add(RecentNotificationTx(c.getLong(0), c.getString(1) ?: "", c.getLong(2), c.getString(3) ?: ""))
+            }
+        }
+        if (candidates.isEmpty()) return null
+        val newNorm = normMerchant(merchant)
+        val newWords = merchantWords(merchant)
+        val newBodyWords = words(body)
+        for (c in candidates) {
+            val age = nowMs - c.createdAt
+            if (age <= sameMerchantWindowMs) {
+                val oldNorm = normMerchant(c.merchant)
+                val oldWords = merchantWords(c.merchant)
+                val merchantMatch = when {
+                    newNorm.isNotEmpty() && oldNorm.isNotEmpty() &&
+                        (newNorm == oldNorm || newNorm.contains(oldNorm) || oldNorm.contains(newNorm)) -> true
+                    newWords.isNotEmpty() && oldWords.isNotEmpty() -> {
+                        val inter = newWords.intersect(oldWords)
+                        inter.isNotEmpty() && inter.size.toDouble() / minOf(newWords.size, oldWords.size) >= 0.5
+                    }
+                    else -> false
+                }
+                val newMentionsOld = oldWords.isNotEmpty() && oldWords.any { it in newBodyWords }
+                val oldMentionsNew = newWords.isNotEmpty() && newWords.any { it in words(c.content) }
+                if (merchantMatch || newMentionsOld || oldMentionsNew) return c.id
+            }
+            // Rapid duplicate: same amount & kind at (possibly) different merchants within 2 minutes.
+            if (age <= rapidWindowMs) return c.id
+        }
+        return null
     }
 
     @Synchronized
