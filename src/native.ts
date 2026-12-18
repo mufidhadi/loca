@@ -32,10 +32,12 @@ export const Loca = {
   addTransaction: (json: string): Promise<number> => N.addTransaction(json),
   updateTransaction: (id: number, json: string): Promise<boolean> => N.updateTransaction(id, json),
   deleteTransaction: (id: number): Promise<boolean> => N.deleteTransaction(id),
+  deleteTransactions: (ids: number[]): Promise<number> => N.deleteTransactions(JSON.stringify(ids)),
   listCategories: (): Promise<string> => N.listCategories(),
   addCategory: (json: string): Promise<number> => N.addCategory(json),
   updateCategory: (id: number, json: string): Promise<boolean> => N.updateCategory(id, json),
   deleteCategory: (id: number): Promise<boolean> => N.deleteCategory(id),
+  deleteCategories: (ids: number[]): Promise<number> => N.deleteCategories(JSON.stringify(ids)),
 
   // media
   takePhoto: (): Promise<string> => N.takePhoto(),
@@ -43,6 +45,8 @@ export const Loca = {
   getPendingShare: (): Promise<string | null> => N.getPendingShare(),
   getPendingDebugVoice: (): Promise<string | null> => N.getPendingDebugVoice(),
   getPendingDebugNotify: (): Promise<string | null> => N.getPendingDebugNotify(),
+  getPendingPickerImage: (): Promise<string | null> => N.getPendingPickerImage(),
+  consumePickerUnlock: (): Promise<boolean> => N.consumePickerUnlock(),
 
   // notifications
   notificationAccessGranted: (): Promise<boolean> => N.notificationAccessGranted(),

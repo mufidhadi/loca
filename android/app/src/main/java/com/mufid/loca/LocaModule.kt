@@ -1,7 +1,5 @@
 package com.mufid.loca
 
-import android.app.Activity
-import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.media.AudioFormat
@@ -9,16 +7,13 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Bundle
-import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Base64
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
-import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -41,13 +36,10 @@ import kotlin.math.max
  * Single React Native bridge module for Loca: models, Cactus inference, local SQLite DB,
  * voice capture, camera/gallery, share, notification access and PIN/biometric security.
  */
-class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJavaModule(rc), ActivityEventListener {
+class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJavaModule(rc) {
     private val exec = Executors.newSingleThreadExecutor()
-    private var pendingActivityPromise: Promise? = null
-    private var pendingCameraFile: File? = null
 
     init {
-        rc.addActivityEventListener(this)
         LocaEvents.attach(rc)
     }
 
@@ -60,7 +52,6 @@ class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJava
     override fun invalidate() {
         super.invalidate()
         LocaEvents.detach(rc)
-        rc.removeActivityEventListener(this)
     }
 
     private fun run(promise: Promise, block: () -> Any?) {
@@ -340,6 +331,14 @@ class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJava
     }
 
     @ReactMethod
+    fun deleteTransactions(idsJson: String, promise: Promise) = run(promise) {
+        val arr = org.json.JSONArray(idsJson)
+        val ids = ArrayList<Long>()
+        for (i in 0 until arr.length()) ids.add(arr.getLong(i))
+        LocaDb.get(ctx()).deleteTransactions(ids)
+    }
+
+    @ReactMethod
     fun listPendingTransactions(promise: Promise) = run(promise) { LocaDb.get(ctx()).listPendingTransactions().toString() }
 
     @ReactMethod
@@ -393,12 +392,15 @@ class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJava
         LocaDb.get(ctx()).deleteCategory(id.toLong())
     }
 
-    // ---------------- camera / gallery / share / notifications ----------------
-
-    private fun makeTempFile(prefix: String, ext: String): File {
-        val dir = File(rc.cacheDir, "captures").apply { mkdirs() }
-        return File(dir, "$prefix-${System.currentTimeMillis()}.$ext")
+    @ReactMethod
+    fun deleteCategories(idsJson: String, promise: Promise) = run(promise) {
+        val arr = org.json.JSONArray(idsJson)
+        val ids = ArrayList<Long>()
+        for (i in 0 until arr.length()) ids.add(arr.getLong(i))
+        LocaDb.get(ctx()).deleteCategories(ids)
     }
+
+    // ---------------- camera / gallery / share / notifications ----------------
 
     @ReactMethod
     fun takePhoto(promise: Promise) {
@@ -407,25 +409,11 @@ class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJava
             promise.reject("LOCA_MEDIA", "activity tidak tersedia")
             return
         }
-        if (pendingActivityPromise != null) {
+        if (PickerBridge.isBusy()) {
             promise.reject("LOCA_MEDIA", "masih ada proses kamera/galeri berjalan")
             return
         }
-        try {
-            val out = makeTempFile("cam", "jpg")
-            pendingCameraFile = out
-            val uri = FileProvider.getUriForFile(rc, rc.packageName + ".fileprovider", out)
-            val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                putExtra(MediaStore.EXTRA_OUTPUT, uri)
-                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                clipData = ClipData.newRawUri("foto", uri)
-            }
-            pendingActivityPromise = promise
-            activity.startActivityForResult(intent, REQ_CAMERA)
-        } catch (t: Throwable) {
-            pendingActivityPromise = null
-            promise.reject("LOCA_MEDIA", t.message ?: t.toString(), t)
-        }
+        PickerBridge.launchCamera(ctx(), activity, promise)
     }
 
     @ReactMethod
@@ -435,55 +423,22 @@ class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJava
             promise.reject("LOCA_MEDIA", "activity tidak tersedia")
             return
         }
-        if (pendingActivityPromise != null) {
+        if (PickerBridge.isBusy()) {
             promise.reject("LOCA_MEDIA", "masih ada proses kamera/galeri berjalan")
             return
         }
-        try {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "image/*"
-            }
-            pendingActivityPromise = promise
-            activity.startActivityForResult(intent, REQ_PICK)
-        } catch (t: Throwable) {
-            pendingActivityPromise = null
-            promise.reject("LOCA_MEDIA", t.message ?: t.toString(), t)
-        }
+        PickerBridge.launchGallery(ctx(), activity, promise)
     }
 
-    override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != REQ_CAMERA && requestCode != REQ_PICK) return
-        val promise = pendingActivityPromise ?: return
-        pendingActivityPromise = null
-        if (resultCode != Activity.RESULT_OK) {
-            promise.reject("LOCA_CANCELLED", "dibatalkan")
-            return
-        }
-        try {
-            if (requestCode == REQ_CAMERA) {
-                val latest = pendingCameraFile
-                pendingCameraFile = null
-                if (latest == null || !latest.exists() || latest.length() == 0L) promise.reject("LOCA_MEDIA", "foto kamera tidak ditemukan") else promise.resolve(latest.absolutePath)
-            } else {
-                val uri: Uri? = data?.data
-                if (uri == null) {
-                    promise.reject("LOCA_MEDIA", "gambar tidak ditemukan")
-                    return
-                }
-                val out = makeTempFile("pick", "jpg")
-                rc.contentResolver.openInputStream(uri)?.use { ins ->
-                    FileOutputStream(out).use { ous -> ins.copyTo(ous) }
-                }
-                if (out.exists() && out.length() > 0) promise.resolve(out.absolutePath)
-                else promise.reject("LOCA_MEDIA", "gagal membaca gambar")
-            }
-        } catch (t: Throwable) {
-            promise.reject("LOCA_MEDIA", t.message ?: t.toString(), t)
-        }
+    @ReactMethod
+    fun getPendingPickerImage(promise: Promise) {
+        promise.resolve(PickerBridge.takePendingResult(ctx()))
     }
 
-    override fun onNewIntent(intent: Intent) {}
+    @ReactMethod
+    fun consumePickerUnlock(promise: Promise) {
+        promise.resolve(PickerBridge.consumeUnlock(ctx()))
+    }
 
     @ReactMethod
     fun getPendingShare(promise: Promise) {
@@ -674,8 +629,4 @@ class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJava
         }
     }
 
-    companion object {
-        private const val REQ_CAMERA = 7421
-        private const val REQ_PICK = 7422
-    }
 }

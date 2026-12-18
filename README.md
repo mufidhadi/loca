@@ -11,9 +11,10 @@
 - **Share image → transaction** — share a photo / screenshot from any app to `loca`; **Mirage** runs on-device OCR (`sections: ["text"]`, returning structured `string` / `bbox` / `score` lines) and Loca's parser derives `merchant`, `amount` (from TOTAL / fallback), `category` and `kind`.
 - **Camera & gallery** — capture a receipt in-app or pick a screenshot from the gallery; both run the same Mirage pipeline. Launching the system camera/gallery picker does **not** trigger the PIN lock when returning.
 - **Correction screen** — every Mirage/Needle/Whistle result opens a review screen where you can fix amount, merchant, category, date and note; the raw structured output JSON is visible for transparency.
-- **Manual CRUD** — create, edit and delete transactions by hand.
+- **Manual CRUD** — create, edit and delete transactions by hand. **Multi-select**: tap **Pilih** or long-press any transaction to enter selection mode, pick several items (or *Pilih semua*), then delete them in bulk with confirmation.
+- **Gallery & camera pickers survive process death** — Android can kill the app process while the external camera/DocumentsUI picker is in front. `PickerBridge` persists the launch and handles `onActivityResult` in `MainActivity`, so when the picker returns to a cold-restarted app the result is kept, the lock screen is skipped once, and the image opens directly in the Review screen instead of dropping the user back at login/home.
 - **Voice input (Indonesian)** — record a sentence with **Whistle ID** (specialized Indonesian Whisper model) on device → transcript → Needle extracts the transaction. Indonesian number words (`dua puluh lima ribu` → 25000) are parsed deterministically so spoken amounts are not mis-converted by the tiny model.
-- **Categories** — create, edit, delete categories (icon + colour); deleting moves transactions to *Lainnya*. Tap any category to open **Detail Kategori**: totals (expense/income), this-month net, average, largest transaction, share of total spending/income with a progress bar, kind filter chips (when a category has both), and the category's transactions grouped by month with monthly subtotals. Statistics and monthly groups update live from the local DB.
+- **Categories** — create, edit, delete categories (icon + colour); deleting moves transactions to *Lainnya*. **Multi-select** via **Pilih**/long-press with *Pilih semua* and bulk delete (transactions of deleted categories move atomically to the remaining fallback category: *Lainnya* when available, otherwise the first remaining category). Tap any category to open **Detail Kategori**: totals (expense/income), this-month net, average, largest transaction, share of total spending/income with a progress bar, kind filter chips (when a category has both), and the category's transactions grouped by month with monthly subtotals. Statistics and monthly groups update live from the local DB.
 - **Security** — 6-digit PIN (PBKDF2-HMAC-SHA256, salted) and optional biometric unlock (Android `BiometricPrompt`); the app re-locks when sent to background (except while an in-app camera/gallery picker is open).
 - **Model manager** — download / delete the three on-device models (`needle3.cact`, `mirage.cact`, `whistle-id-v6-soup50.cact`) with progress and SHA-256 verification.
 - **Hero UI Native + Uniwind** design system, dark theme forced via `Uniwind.setTheme('dark')`, portrait-locked, **lucide-react-native** icons, and smooth **timing-based** transitions (Reanimated 4, no spring/bounce): floating action button → add sheet, animated health ring, animated weekly bars, layout transitions on chips/cards, fade/slide screen transitions, pulsing voice capture rings.
@@ -49,7 +50,8 @@ Kotlin layer (com.mufid.loca)
   ├─ LocaExtract  — Needle/Mirage/Whistle normalizers, grounded-amount selection, spoken-number parser, confidence score
   ├─ LocaNotificationListenerService — background notification → pre-filter → Needle → threshold gate → DB (approved/pending/rejected)
   ├─ ShareHandler — ACTION_SEND image/* + debug deep links (loca://debug/...) → cache → JS flow
-  ├─ LocaModule   — models, inference, DB, voice (AudioRecord), camera/gallery, approval settings, security
+  ├─ PickerBridge — camera/gallery launch + MainActivity.onActivityResult handling (survives process death: persisted result, one-time unlock skip)
+  ├─ LocaModule   — models, inference, DB (incl. bulk deleteTransactions/deleteCategories), voice (AudioRecord), approval settings, security
   └─ cactus_jni.cpp — JNI bridge to libcactus.a (cactus_load / cactus_init / cactus_complete / cactus_describe / cactus_transcribe)
 ```
 
@@ -93,4 +95,5 @@ The in-app **Atur → Notifikasi keuangan → Tes notifikasi** button also runs 
 - The in-app model download needs internet once; inference never does.
 - Notification transactions pass the threshold gate (auto-approved when score ≥ threshold; otherwise *Need approval* or rejected depending on the setting). Image/voice results always go through the correction screen first and are saved as approved when you confirm.
 - `notify` debug links and simulated notifications use the same code path as the real `NotificationListenerService`.
+- If the app process is killed while the gallery/camera picker is open, `loca_prefs` stores `picker_result_json` + `picker_return_unlock`; on the next JS start `Gate` consumes the unlock flag and `Shell` picks `getPendingPickerImage()` and opens Review for that image.
 - JNI built for `arm64-v8a` only. Verified on Android 15 (Moto g45 5G) and Android 9 (Sony 701SO, API 28).

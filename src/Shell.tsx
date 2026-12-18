@@ -216,6 +216,13 @@ export default function Shell() {
       try {
         const pending = await Loca.getPendingShare();
         if (pending) processImage(pending, 'mirage_share');
+        const pendingPicker = await Loca.getPendingPickerImage();
+        if (pendingPicker) {
+          try {
+            const pi = JSON.parse(pendingPicker);
+            if (pi?.path) processImage(pi.path, pi.source || 'mirage_gallery');
+          } catch {}
+        }
         const pendingVoice = await Loca.getPendingDebugVoice();
         if (pendingVoice) runVoiceFile(pendingVoice);
         const pendingNotify = await Loca.getPendingDebugNotify();
@@ -361,7 +368,7 @@ export default function Shell() {
               onOpenTx={tx => setRoute({k: 'detail', id: tx.id})}
             />
           )}
-          {tab === 'tx' && <Transactions onOpenTx={tx => setRoute({k: 'detail', id: tx.id})} />}
+          {tab === 'tx' && <Transactions onOpenTx={tx => setRoute({k: 'detail', id: tx.id})} onNotice={showToast} />}
           {tab === 'approval' && (
             <Approvals
               onEdit={tx => setRoute({k: 'editor', tx, approveOnSave: true})}
@@ -372,6 +379,7 @@ export default function Shell() {
             <Categories
               onOpen={cat => setRoute({k: 'categoryDetail', catId: cat.id})}
               onNew={() => setRoute({k: 'category'})}
+              onNotice={showToast}
             />
           )}
           {tab === 'set' && (

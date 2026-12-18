@@ -2,7 +2,7 @@ import React, {useMemo} from 'react';
 import {View, ScrollView, Pressable} from 'react-native';
 import Animated, {FadeInDown, LinearTransition, useSharedValue, useAnimatedStyle, withTiming, Easing} from 'react-native-reanimated';
 import {Button, Card, Chip, Typography} from 'heroui-native';
-import {ArrowDownLeft, ArrowUpRight} from 'lucide-react-native';
+import {ArrowDownLeft, ArrowUpRight, Check} from 'lucide-react-native';
 import {C} from '../theme';
 import {CategoryIcon} from '../icons';
 import {useStore} from '../store';
@@ -158,12 +158,35 @@ export default function Dashboard({onSeeAll, onOpenTx}: {onSeeAll: () => void; o
   );
 }
 
-export function TxRow({tx, onPress}: {tx: Tx; onPress: () => void}) {
+export function TxRow({
+  tx,
+  onPress,
+  onLongPress,
+  selectable,
+  selected,
+}: {
+  tx: Tx;
+  onPress: () => void;
+  onLongPress?: () => void;
+  selectable?: boolean;
+  selected?: boolean;
+}) {
   const tone = sourceTone(tx.source);
   const toneColor = tone === 'accent' ? C.accent : tone === 'success' ? C.success : tone === 'warning' ? C.warning : C.muted;
   return (
-    <PressableRow onPress={onPress}>
+    <PressableRow onPress={onPress} onLongPress={onLongPress} selected={selected}>
       <View style={{flexDirection: 'row', alignItems: 'center', gap: 12}}>
+        {selectable ? (
+          <View
+            style={{
+              width: 24, height: 24, borderRadius: 12, borderWidth: 2,
+              borderColor: selected ? C.accent : C.border,
+              backgroundColor: selected ? C.accent : 'transparent',
+              alignItems: 'center', justifyContent: 'center',
+            }}>
+            {selected ? <Check size={14} color="#fff" strokeWidth={3} /> : null}
+          </View>
+        ) : null}
         <View style={{width: 44, height: 44, borderRadius: 15, backgroundColor: tx.categoryColor + '26', alignItems: 'center', justifyContent: 'center'}}>
           <CategoryIcon name={tx.categoryIcon} size={22} color={tx.categoryColor} />
         </View>
@@ -186,16 +209,28 @@ export function TxRow({tx, onPress}: {tx: Tx; onPress: () => void}) {
   );
 }
 
-function PressableRow({children, onPress}: {children: React.ReactNode; onPress: () => void}) {
+function PressableRow({
+  children,
+  onPress,
+  onLongPress,
+  selected,
+}: {
+  children: React.ReactNode;
+  onPress: () => void;
+  onLongPress?: () => void;
+  selected?: boolean;
+}) {
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={350}
       style={({pressed}) => ({
-        backgroundColor: pressed ? C.surface2 : C.surface,
+        backgroundColor: selected ? C.accentSoft : pressed ? C.surface2 : C.surface,
         borderRadius: 20,
         padding: 14,
         borderWidth: 1,
-        borderColor: C.border,
+        borderColor: selected ? C.accent : C.border,
       })}>
       {children}
     </Pressable>

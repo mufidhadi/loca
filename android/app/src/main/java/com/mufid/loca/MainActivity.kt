@@ -24,4 +24,11 @@ class MainActivity : ReactActivity() {
     setIntent(intent)
     ShareHandler.handle(this, intent)
   }
+
+  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    super.onActivityResult(requestCode, resultCode, data)
+    // Handled here (not only in the JS-bound module) so results survive process death while the
+    // system camera / document picker was in front.
+    PickerBridge.onActivityResult(this, requestCode, resultCode, data)
+  }
 }

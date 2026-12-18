@@ -156,16 +156,39 @@ class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db",
     }
 
     @Synchronized
-    fun deleteCategory(id: Long): Boolean {
+    fun deleteCategory(id: Long): Boolean = deleteCategories(listOf(id)) > 0
+
+    /**
+     * Deletes one or more categories atomically. Transactions that referenced a deleted category
+     * are moved to a remaining fallback category (Lainnya when available, otherwise the first
+     * remaining category; null when no categories are left).
+     */
+    @Synchronized
+    fun deleteCategories(ids: List<Long>): Int {
+        if (ids.isEmpty()) return 0
         val db = writableDatabase
+        val idStrings = ids.map { it.toString() }
+        val placeholders = idStrings.joinToString(",") { "?" }
+        val args = (idStrings + listOf(DEFAULT_CATEGORY)).toTypedArray()
         var fallback: Long? = null
-        db.rawQuery("SELECT id FROM categories WHERE name = ?", arrayOf(DEFAULT_CATEGORY)).use { c ->
+        db.rawQuery(
+            "SELECT id FROM categories WHERE id NOT IN ($placeholders) ORDER BY CASE WHEN name = ? THEN 0 ELSE 1 END, id ASC LIMIT 1",
+            args,
+        ).use { c ->
             if (c.moveToFirst()) fallback = c.getLong(0)
         }
         val cv = ContentValues()
-        cv.put("category_id", fallback)
-        db.update("transactions", cv, "category_id = ?", arrayOf(id.toString()))
-        return db.delete("categories", "id = ?", arrayOf(id.toString())) > 0
+        if (fallback != null) cv.put("category_id", fallback) else cv.putNull("category_id")
+        var deleted = 0
+        db.beginTransaction()
+        try {
+            db.update("transactions", cv, "category_id IN ($placeholders)", idStrings.toTypedArray())
+            deleted = db.delete("categories", "id IN ($placeholders)", idStrings.toTypedArray())
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return deleted
     }
 
     @Synchronized
@@ -295,6 +318,14 @@ class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db",
     @Synchronized
     fun deleteTransaction(id: Long): Boolean =
         writableDatabase.delete("transactions", "id = ?", arrayOf(id.toString())) > 0
+
+    @Synchronized
+    fun deleteTransactions(ids: List<Long>): Int {
+        if (ids.isEmpty()) return 0
+        val idStrings = ids.map { it.toString() }
+        val placeholders = idStrings.joinToString(",") { "?" }
+        return writableDatabase.delete("transactions", "id IN ($placeholders)", idStrings.toTypedArray())
+    }
 
     @Synchronized
     fun logNotification(

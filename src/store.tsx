@@ -17,11 +17,13 @@ interface StoreValue {
   addTx: (input: TxInput) => Promise<number>;
   updateTx: (id: number, input: TxInput) => Promise<void>;
   deleteTx: (id: number) => Promise<void>;
+  deleteTxs: (ids: number[]) => Promise<void>;
   approveTx: (id: number) => Promise<void>;
   denyTx: (id: number) => Promise<void>;
   addCat: (name: string, icon: string, color: string) => Promise<void>;
   updateCat: (id: number, name: string, icon: string, color: string) => Promise<void>;
   deleteCat: (id: number) => Promise<void>;
+  deleteCats: (ids: number[]) => Promise<void>;
   downloadModel: (id: string) => Promise<void>;
   deleteModel: (id: string) => Promise<void>;
   // security
@@ -143,6 +145,14 @@ export function StoreProvider({children}: {children: React.ReactNode}) {
     [refresh],
   );
 
+  const deleteTxs = useCallback(
+    async (ids: number[]) => {
+      await Loca.deleteTransactions(ids);
+      await refresh();
+    },
+    [refresh],
+  );
+
   const approveTx = useCallback(
     async (id: number) => {
       await Loca.approveTransaction(id);
@@ -178,6 +188,14 @@ export function StoreProvider({children}: {children: React.ReactNode}) {
   const deleteCat = useCallback(
     async (id: number) => {
       await Loca.deleteCategory(id);
+      await refresh();
+    },
+    [refresh],
+  );
+
+  const deleteCats = useCallback(
+    async (ids: number[]) => {
+      await Loca.deleteCategories(ids);
       await refresh();
     },
     [refresh],
@@ -247,11 +265,13 @@ export function StoreProvider({children}: {children: React.ReactNode}) {
       addTx,
       updateTx,
       deleteTx,
+      deleteTxs,
       approveTx,
       denyTx,
       addCat,
       updateCat,
       deleteCat,
+      deleteCats,
       downloadModel,
       deleteModel,
       pinSet,
@@ -266,7 +286,7 @@ export function StoreProvider({children}: {children: React.ReactNode}) {
     }),
     [
       loading, txs, pending, cats, models, progress, threshold, allowBelow, refresh, refreshModels, addTx,
-      updateTx, deleteTx, approveTx, denyTx, addCat, updateCat, deleteCat, downloadModel, deleteModel,
+      updateTx, deleteTx, deleteTxs, approveTx, denyTx, addCat, updateCat, deleteCat, deleteCats, downloadModel, deleteModel,
       pinSet, bioEnabled, bioAvailable, refreshSecurity, savePin, verifyPin, removePin, saveBio,
       saveApprovalSettings,
     ],

@@ -1,8 +1,8 @@
 import React, {useMemo, useState} from 'react';
-import {View, SectionList} from 'react-native';
-import Animated, {FadeInDown} from 'react-native-reanimated';
-import {Chip, Input, Label, TextField, Typography} from 'heroui-native';
-import {ReceiptText} from 'lucide-react-native';
+import {View, SectionList, Pressable, Alert} from 'react-native';
+import Animated, {FadeInDown, LinearTransition} from 'react-native-reanimated';
+import {Button, Chip, Input, TextField, Typography} from 'heroui-native';
+import {ReceiptText, Trash2} from 'lucide-react-native';
 import {C} from '../theme';
 import {useStore} from '../store';
 import {relativeDay} from '../format';
@@ -12,10 +12,19 @@ import {Tx} from '../types';
 
 type Filter = 'all' | 'expense' | 'income';
 
-export default function Transactions({onOpenTx}: {onOpenTx: (tx: Tx) => void}) {
-  const {txs} = useStore();
+export default function Transactions({
+  onOpenTx,
+  onNotice,
+}: {
+  onOpenTx: (tx: Tx) => void;
+  onNotice?: (msg: string) => void;
+}) {
+  const {txs, deleteTxs} = useStore();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [picking, setPicking] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [deleting, setDeleting] = useState(false);
 
   const sections = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -38,12 +47,88 @@ export default function Transactions({onOpenTx}: {onOpenTx: (tx: Tx) => void}) {
       .map(date => ({title: date, data: map[date]}));
   }, [txs, q, filter]);
 
+  const visibleIds = useMemo(() => sections.flatMap(s => s.data.map(t => t.id)), [sections]);
+  const allSelected = visibleIds.length > 0 && visibleIds.every(id => selected.has(id));
+
+  const toggle = (id: number) => {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const startPicking = (id?: number) => {
+    setPicking(true);
+    if (id != null) setSelected(new Set([id]));
+  };
+
+  const exitPicking = () => {
+    setPicking(false);
+    setSelected(new Set());
+  };
+
+  const toggleAll = () => {
+    setSelected(prev => {
+      if (allSelected) return new Set();
+      const next = new Set(prev);
+      for (const id of visibleIds) next.add(id);
+      return next;
+    });
+  };
+
+  const confirmBulkDelete = () => {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    Alert.alert(
+      `Hapus ${ids.length} transaksi?`,
+      'Transaksi yang dipilih akan dihapus permanen dari perangkat ini.',
+      [
+        {text: 'Batal', style: 'cancel'},
+        {
+          text: 'Hapus',
+          style: 'destructive',
+          onPress: async () => {
+            setDeleting(true);
+            try {
+              await deleteTxs(ids);
+              setPicking(false);
+              setSelected(new Set());
+              onNotice?.(`${ids.length} transaksi dihapus`);
+            } catch (e: any) {
+              onNotice?.('Gagal menghapus: ' + (e?.message ?? e));
+            } finally {
+              setDeleting(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   return (
     <View className="flex-1 bg-background" style={{paddingTop: 12}}>
       <View style={{paddingHorizontal: 20, gap: 12}}>
-        <Animated.View entering={FadeInDown.duration(350)}>
-          <Typography type="h2" style={{color: C.text}}>Transaksi</Typography>
-          <Typography type="body-sm" style={{color: C.muted}}>{txs.length} transaksi tercatat lokal</Typography>
+        <Animated.View entering={FadeInDown.duration(350)} style={{flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10}}>
+          <View style={{flex: 1}}>
+            <Typography type="h2" style={{color: C.text}}>Transaksi</Typography>
+            <Typography type="body-sm" style={{color: C.muted}}>{txs.length} transaksi tercatat lokal</Typography>
+          </View>
+          {txs.length > 0 ? (
+            <Pressable
+              onPress={() => (picking ? exitPicking() : startPicking())}
+              hitSlop={8}
+              style={{
+                paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
+                backgroundColor: picking ? C.surface2 : C.surface,
+                borderWidth: 1, borderColor: picking ? C.border : C.accent + '66',
+              }}>
+              <Typography type="body-xs" style={{color: picking ? C.text : C.accent, fontWeight: '700'}}>
+                {picking ? 'Batal' : 'Pilih'}
+              </Typography>
+            </Pressable>
+          ) : null}
         </Animated.View>
 
         <TextField>
@@ -68,6 +153,28 @@ export default function Transactions({onOpenTx}: {onOpenTx: (tx: Tx) => void}) {
             </Chip>
           ))}
         </View>
+
+        {picking ? (
+          <Animated.View
+            entering={FadeInDown.duration(220)}
+            layout={LinearTransition.duration(220)}
+            style={{backgroundColor: C.surface, borderRadius: 16, borderWidth: 1, borderColor: C.border, padding: 10, gap: 8}}>
+            <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}}>
+              <Typography type="body-sm" style={{color: C.accent, fontWeight: '700'}}>{selected.size} dipilih</Typography>
+              <Pressable onPress={toggleAll} hitSlop={8} disabled={visibleIds.length === 0}>
+                <Typography type="body-xs" style={{color: C.accent, fontWeight: '600'}}>
+                  {allSelected ? 'Kosongkan pilihan' : `Pilih semua (${visibleIds.length})`}
+                </Typography>
+              </Pressable>
+            </View>
+            <Button size="sm" variant="danger" onPress={confirmBulkDelete} isDisabled={selected.size === 0 || deleting}>
+              <Trash2 size={15} color="#fff" />
+              <Button.Label>
+                {deleting ? 'Menghapus…' : selected.size > 0 ? `Hapus ${selected.size} transaksi` : 'Pilih transaksi untuk dihapus'}
+              </Button.Label>
+            </Button>
+          </Animated.View>
+        ) : null}
       </View>
 
       <SectionList
@@ -76,6 +183,7 @@ export default function Transactions({onOpenTx}: {onOpenTx: (tx: Tx) => void}) {
         stickySectionHeadersEnabled={false}
         contentContainerStyle={{paddingHorizontal: 20, paddingBottom: 140, paddingTop: 12}}
         showsVerticalScrollIndicator={false}
+        extraData={`${picking}|${Array.from(selected).join(',')}`}
         renderSectionHeader={({section}) => (
           <View style={{flexDirection: 'row', justifyContent: 'space-between', marginTop: 18, marginBottom: 8}}>
             <Typography type="body-xs" style={{color: C.muted, fontWeight: '700', letterSpacing: 0.4}}>
@@ -88,8 +196,14 @@ export default function Transactions({onOpenTx}: {onOpenTx: (tx: Tx) => void}) {
           </View>
         )}
         renderItem={({item, index}) => (
-          <Animated.View entering={FadeInDown.delay(Math.min(index, 6) * 30).duration(260)} style={{marginBottom: 10}}>
-            <TxRow tx={item} onPress={() => onOpenTx(item)} />
+          <Animated.View entering={FadeInDown.delay(Math.min(index, 6) * 30).duration(260)} style={{marginBottom: 10}} layout={LinearTransition.duration(220)}>
+            <TxRow
+              tx={item}
+              selectable={picking}
+              selected={selected.has(item.id)}
+              onPress={() => (picking ? toggle(item.id) : onOpenTx(item))}
+              onLongPress={() => (picking ? toggle(item.id) : startPicking(item.id))}
+            />
           </Animated.View>
         )}
         ListEmptyComponent={
