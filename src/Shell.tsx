@@ -11,13 +11,12 @@ import Animated, {
   LinearTransition,
   useSharedValue,
   useAnimatedStyle,
-  withSpring,
   withTiming,
   withRepeat,
   Easing,
 } from 'react-native-reanimated';
 import {Button, Spinner, Typography} from 'heroui-native';
-import {Camera, ChevronRight, House, Image as ImageIcon, Mic, PenLine, Plus, ReceiptText, Settings as SettingsIcon, Tags} from 'lucide-react-native';
+import {Camera, ChevronRight, ClipboardCheck, House, Image as ImageIcon, Mic, PenLine, Plus, ReceiptText, Settings as SettingsIcon, Tags} from 'lucide-react-native';
 import {C} from './theme';
 import {useStore} from './store';
 import {Loca} from './native';
@@ -34,23 +33,28 @@ import Detail from './screens/Detail';
 import PinSetup from './screens/PinSetup';
 import CategoryEdit from './screens/CategoryEdit';
 import Voice from './screens/Voice';
+import Approvals from './screens/Approvals';
+import CategoryDetail from './screens/CategoryDetail';
+import {clearBackgroundLockSuppression, suppressNextBackgroundLock} from './lockGuard';
 
-type TabKey = 'home' | 'tx' | 'cat' | 'set';
+type TabKey = 'home' | 'tx' | 'approval' | 'cat' | 'set';
 
 type Route =
   | {k: 'add'}
   | {k: 'review'; draft: Draft | null; raw: string; source: string; transcript?: string; image?: string}
   | {k: 'detail'; id: number}
-  | {k: 'editor'; tx?: import('../src/types').Tx}
+  | {k: 'editor'; tx?: import('../src/types').Tx; approveOnSave?: boolean}
   | {k: 'models'}
   | {k: 'pin'; mode: 'set' | 'change'}
-  | {k: 'category'; cat?: import('../src/types').Category}
+  | {k: 'category'; cat?: import('../src/types').Category; backTo?: Route}
+  | {k: 'categoryDetail'; catId: number}
   | {k: 'voice'}
   | {k: 'onboarding'};
 
 const TABS: {key: TabKey; Icon: React.ComponentType<{size?: number; color?: string; strokeWidth?: number}>; label: string}[] = [
   {key: 'home', Icon: House, label: 'Beranda'},
   {key: 'tx', Icon: ReceiptText, label: 'Transaksi'},
+  {key: 'approval', Icon: ClipboardCheck, label: 'Approval'},
   {key: 'cat', Icon: Tags, label: 'Kategori'},
   {key: 'set', Icon: SettingsIcon, label: 'Atur'},
 ];
@@ -85,7 +89,7 @@ export default function Shell() {
     async (path: string, source: string) => {
       setBusy('Mirage membaca gambar di perangkat…');
       try {
-        const resStr = await Loca.mirageAnalyze(path, '', 'id');
+        const resStr = await Loca.mirageAnalyze(path, '', '');
         const res = JSON.parse(resStr);
         if (!res.ok) {
           if (res.error === 'model_mirage_missing') {
@@ -111,44 +115,124 @@ export default function Shell() {
   const takePhoto = useCallback(async () => {
     try {
       setRoute(null);
+      suppressNextBackgroundLock();
       const path = await Loca.takePhoto();
+      clearBackgroundLockSuppression();
       await processImage(path, 'mirage_camera');
     } catch (e: any) {
+      clearBackgroundLockSuppression();
       if (e?.code === 'LOCA_CANCELLED' || String(e?.message ?? '').includes('dibatalkan')) return;
       showToast('Kamera gagal: ' + (e?.message ?? e));
+    } finally {
+      clearBackgroundLockSuppression();
     }
   }, [processImage, showToast]);
 
   const pickGallery = useCallback(async () => {
     try {
       setRoute(null);
+      suppressNextBackgroundLock();
       const path = await Loca.pickImage();
+      clearBackgroundLockSuppression();
       await processImage(path, 'mirage_gallery');
     } catch (e: any) {
+      clearBackgroundLockSuppression();
       if (e?.code === 'LOCA_CANCELLED' || String(e?.message ?? '').includes('dibatalkan')) return;
       showToast('Galeri gagal: ' + (e?.message ?? e));
+    } finally {
+      clearBackgroundLockSuppression();
     }
   }, [processImage, showToast]);
 
-  // Shared image handler (share sheet) + cold start pending share.
+  const runVoiceFile = useCallback(
+    async (path: string) => {
+      setBusy('Whistle ID mentranskripsi suara…');
+      try {
+        const res = JSON.parse(await Loca.transcribeWav(path, 'id'));
+        if (!res.ok) throw new Error(res.error || 'Whistle gagal');
+        const whistleRaw = res.raw as string;
+        const transcript = await Loca.normalizeWhistle(whistleRaw);
+        if (!transcript) throw new Error('transkrip kosong');
+        setBusy('Needle membaca transkrip…');
+        const needleOuter = JSON.parse(await Loca.needleExtract(transcript));
+        if (!needleOuter.ok) throw new Error(needleOuter.error || 'Needle gagal');
+        const raw = needleOuter.raw as string;
+        const draftStr = await Loca.normalizeNeedle(raw, transcript);
+        const draft = draftStr && draftStr !== 'null' ? (JSON.parse(draftStr) as Draft) : null;
+        setRoute({k: 'review', draft, raw, source: 'whistle', transcript});
+      } catch (e: any) {
+        showToast('Suara gagal diproses: ' + (e?.message ?? e));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [showToast],
+  );
+
+  const runSimulatedNotification = useCallback(
+    async (payloadJson: string) => {
+      try {
+        const p = JSON.parse(payloadJson);
+        const raw = await Loca.simulateNotification(p.title || 'Simulasi', p.text || '');
+        const res = JSON.parse(raw);
+        const st = res.status;
+        const score = Math.round((res.confidence ?? 0) * 100);
+        const thr = Math.round((res.threshold ?? 0) * 100);
+        if (st === 'processed') showToast(`Notifikasi dicatat (skor ${score}% ≥ ambang ${thr}%)`);
+        else if (st === 'needs_approval') showToast(`Notifikasi perlu approval (skor ${score}% < ambang ${thr}%)`);
+        else if (st === 'low_confidence') showToast(`Notifikasi ditolak: skor ${score}% < ambang ${thr}%`);
+        else if (st === 'ignored') showToast('Notifikasi diabaikan (bukan transaksi keuangan)');
+        else if (st === 'skipped') showToast('Needle menilai teks ini bukan transaksi');
+        else showToast('Notifikasi: ' + st);
+      } catch (e: any) {
+        showToast('Simulasi notifikasi gagal: ' + (e?.message ?? e));
+      }
+    },
+    [showToast],
+  );
+
+  // Shared image handler (share sheet) + debug deep links + cold start pending intents.
   useEffect(() => {
     const sub = DeviceEventEmitter.addListener('locaShareImage', (path: string) => {
-      if (typeof path === 'string' && path) processImage(path, 'mirage_share');
+      if (typeof path === 'string' && path) {
+        // Drain the cold-start slot so a later remount (e.g. after unlocking) cannot replay it.
+        Loca.getPendingShare().catch(() => {});
+        processImage(path, 'mirage_share');
+      }
+    });
+    const voiceSub = DeviceEventEmitter.addListener('locaDebugVoice', (path: string) => {
+      if (typeof path === 'string' && path) {
+        Loca.getPendingDebugVoice().catch(() => {});
+        runVoiceFile(path);
+      }
+    });
+    const notifySub = DeviceEventEmitter.addListener('locaDebugNotify', (payload: string) => {
+      if (typeof payload === 'string' && payload) {
+        Loca.getPendingDebugNotify().catch(() => {});
+        runSimulatedNotification(payload);
+      }
     });
     (async () => {
       try {
         const pending = await Loca.getPendingShare();
         if (pending) processImage(pending, 'mirage_share');
+        const pendingVoice = await Loca.getPendingDebugVoice();
+        if (pendingVoice) runVoiceFile(pendingVoice);
+        const pendingNotify = await Loca.getPendingDebugNotify();
+        if (pendingNotify) runSimulatedNotification(pendingNotify);
       } catch {}
     })();
     const notifSub = DeviceEventEmitter.addListener('locaTransactionsChanged', (src: string) => {
       if (src === 'notification') showToast('Transaksi baru tercatat dari notifikasi (Needle)');
+      else if (src === 'notification_pending') showToast('Transaksi perlu approval — cek tab Approval');
     });
     return () => {
       sub.remove();
+      voiceSub.remove();
+      notifySub.remove();
       notifSub.remove();
     };
-  }, [processImage, showToast]);
+  }, [processImage, runVoiceFile, runSimulatedNotification, showToast]);
 
   const onVoiceResult = useCallback(
     (r: {draft: Draft | null; raw: string; transcript: string}) => {
@@ -204,10 +288,11 @@ export default function Shell() {
         return (
           <Editor
             tx={route.tx}
+            approveOnSave={route.approveOnSave}
             onCancel={() => setRoute(null)}
             onSaved={() => {
               setRoute(null);
-              showToast(route.tx ? 'Perubahan tersimpan' : 'Transaksi tersimpan');
+              showToast(route.approveOnSave ? 'Perubahan tersimpan & disetujui' : route.tx ? 'Perubahan tersimpan' : 'Transaksi tersimpan');
             }}
             onDeleted={() => {
               setRoute(null);
@@ -240,14 +325,26 @@ export default function Shell() {
             onCancel={() => setRoute(null)}
           />
         );
+      case 'categoryDetail':
+        return (
+          <CategoryDetail
+            catId={route.catId}
+            onBack={() => setRoute(null)}
+            onEdit={id => {
+              const cat = store.cats.find(c => c.id === id);
+              if (cat) setRoute({k: 'category', cat, backTo: {k: 'categoryDetail', catId: id}});
+            }}
+            onOpenTx={tx => setRoute({k: 'detail', id: tx.id})}
+          />
+        );
       case 'category':
         return (
           <CategoryEdit
             cat={route.cat}
-            onCancel={() => setRoute(null)}
-            onDone={() => {
-              setRoute(null);
-              showToast('Kategori diperbarui');
+            onCancel={() => setRoute(route.backTo ?? null)}
+            onDone={deleted => {
+              setRoute(deleted ? null : route.backTo ?? null);
+              showToast(deleted ? 'Kategori dihapus' : 'Kategori disimpan');
             }}
           />
         );
@@ -265,15 +362,23 @@ export default function Shell() {
             />
           )}
           {tab === 'tx' && <Transactions onOpenTx={tx => setRoute({k: 'detail', id: tx.id})} />}
+          {tab === 'approval' && (
+            <Approvals
+              onEdit={tx => setRoute({k: 'editor', tx, approveOnSave: true})}
+              onNotice={showToast}
+            />
+          )}
           {tab === 'cat' && (
             <Categories
-              onEdit={cat => setRoute({k: 'category', cat})}
+              onOpen={cat => setRoute({k: 'categoryDetail', catId: cat.id})}
+              onNew={() => setRoute({k: 'category'})}
             />
           )}
           {tab === 'set' && (
             <Settings
               onOpenModels={() => setRoute({k: 'models'})}
               onPinSetup={mode => setRoute({k: 'pin', mode})}
+              onOpenApprovals={() => setTab('approval')}
             />
           )}
         </Animated.View>
@@ -282,13 +387,20 @@ export default function Shell() {
       {/* Bottom dock + FAB */}
       {route === null ? (
         <>
-          <Animated.View entering={SlideInDown.springify().damping(28)} exiting={SlideOutDown.duration(150)} style={{position: 'absolute', left: 16, right: 16, bottom: 16 + insets.bottom}}>
+          <Animated.View entering={SlideInDown.duration(260)} exiting={SlideOutDown.duration(150)} style={{position: 'absolute', left: 16, right: 16, bottom: 16 + insets.bottom}}>
             <View style={{flexDirection: 'row', backgroundColor: C.surface, borderRadius: 28, borderWidth: 1, borderColor: C.border, paddingVertical: 8, paddingHorizontal: 6, justifyContent: 'space-between'}}>
               {TABS.map(t => {
                 const active = tab === t.key;
                 return (
                   <Pressable key={t.key} onPress={() => setTab(t.key)} style={{flex: 1, alignItems: 'center', paddingVertical: 6, gap: 2}}>
-                    <t.Icon size={22} color={active ? C.accent : C.dim} strokeWidth={2} />
+                    <View style={{position: 'relative'}}>
+                      <t.Icon size={22} color={active ? C.accent : C.dim} strokeWidth={2} />
+                      {t.key === 'approval' && store.pending.length > 0 ? (
+                        <View style={{position: 'absolute', top: -5, right: -13, minWidth: 17, height: 17, borderRadius: 9, backgroundColor: C.warning, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4}}>
+                          <Typography type="body-xs" style={{color: '#09090B', fontWeight: '800', fontSize: 10, lineHeight: 13}}>{store.pending.length}</Typography>
+                        </View>
+                      ) : null}
+                    </View>
                     <Typography type="body-xs" style={{color: active ? C.accent : C.dim, fontWeight: active ? '700' : '500'}}>{t.label}</Typography>
                     {active ? <View style={{width: 14, height: 3, borderRadius: 2, backgroundColor: C.accent, marginTop: 2}} /> : <View style={{height: 3, marginTop: 2}} />}
                   </Pressable>
@@ -304,7 +416,7 @@ export default function Shell() {
       {route !== null ? (
         <Animated.View
           key={route.k}
-          entering={route.k === 'add' ? SlideInDown.springify().damping(28) : FadeIn.duration(200)}
+          entering={route.k === 'add' ? SlideInDown.duration(260) : FadeIn.duration(200)}
           exiting={route.k === 'add' ? SlideOutDown.duration(160) : FadeOut.duration(120)}
           style={{position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.bg, paddingTop: insets.top}}>
           {renderRoute()}
@@ -323,7 +435,7 @@ export default function Shell() {
 
       {/* Toast */}
       {toast ? (
-        <Animated.View entering={SlideInDown.springify().damping(28)} exiting={FadeOut.duration(200)} pointerEvents="none" style={{position: 'absolute', left: 20, right: 20, top: insets.top + 12}}>
+        <Animated.View entering={SlideInDown.duration(260)} exiting={FadeOut.duration(200)} pointerEvents="none" style={{position: 'absolute', left: 20, right: 20, top: insets.top + 12}}>
           <View style={{backgroundColor: C.surface2, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: C.border}}>
             <Typography type="body-sm" style={{color: C.text, textAlign: 'center'}}>{toast}</Typography>
           </View>
@@ -342,14 +454,14 @@ function Fab({onPress, bottom}: {onPress: () => void; bottom: number}) {
   const pressStyle = useAnimatedStyle(() => ({transform: [{scale: scale.value}]}));
   const glowStyle = useAnimatedStyle(() => ({opacity: 0.10 + glow.value * 0.05, transform: [{scale: 1 + glow.value * 0.03}]}));
   return (
-    <Animated.View style={[{position: 'absolute', right: 22, bottom}, pressStyle]} layout={LinearTransition.springify().damping(28).stiffness(240)}>
+    <Animated.View style={[{position: 'absolute', right: 22, bottom}, pressStyle]} layout={LinearTransition.duration(220)}>
       <Animated.View style={[{position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 28, backgroundColor: C.accent}, glowStyle]} pointerEvents="none" />
       <Pressable
         onPressIn={() => {
-          scale.value = withSpring(0.975, {damping: 25, stiffness: 300});
+          scale.value = withTiming(0.975, {duration: 110, easing: Easing.out(Easing.quad)});
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, {damping: 26, stiffness: 240});
+          scale.value = withTiming(1, {duration: 150, easing: Easing.out(Easing.quad)});
         }}
         onPress={onPress}
         style={{width: 58, height: 58, borderRadius: 29, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center'}}>
@@ -392,7 +504,7 @@ function AddSheet({
 
       <View style={{gap: 12, marginTop: 20}}>
         {items.map((it, i) => (
-          <Animated.View key={it.title} entering={FadeIn.delay(60 + i * 60).duration(300)} layout={LinearTransition.springify().damping(28).stiffness(240)}>
+          <Animated.View key={it.title} entering={FadeIn.delay(60 + i * 60).duration(300)} layout={LinearTransition.duration(220)}>
             <Pressable
               onPress={it.onPress}
               style={({pressed}) => ({

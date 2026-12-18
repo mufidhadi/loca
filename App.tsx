@@ -1,4 +1,5 @@
 import './global.css';
+import {Uniwind} from 'uniwind';
 import React, {useEffect, useState} from 'react';
 import {AppState, View} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
@@ -8,6 +9,10 @@ import {StoreProvider, useStore} from './src/store';
 import {C} from './src/theme';
 import Shell from './src/Shell';
 import LockScreen from './src/screens/LockScreen';
+import {consumeSuppressedBackgroundLock} from './src/lockGuard';
+
+// Loca's palette is dark-only; keep Uniwind/Hero UI tokens in sync regardless of system theme.
+Uniwind.setTheme('dark');
 
 export default function App() {
   return (
@@ -37,7 +42,11 @@ function Gate() {
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', s => {
-      if (s === 'background' && pinSet) setLocked(true);
+      if (s === 'background' && pinSet) {
+        // Camera / gallery pickers briefly background the app on purpose; don't lock for those.
+        if (consumeSuppressedBackgroundLock()) return;
+        setLocked(true);
+      }
     });
     return () => sub.remove();
   }, [pinSet]);

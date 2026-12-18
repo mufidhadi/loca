@@ -6,14 +6,19 @@ import {Category, ModelInfo, Tx, TxInput} from './types';
 interface StoreValue {
   loading: boolean;
   txs: Tx[];
+  pending: Tx[];
   cats: Category[];
   models: ModelInfo[];
   progress: Record<string, number>;
+  threshold: number;
+  allowBelow: boolean;
   refresh: () => Promise<void>;
   refreshModels: () => Promise<void>;
   addTx: (input: TxInput) => Promise<number>;
   updateTx: (id: number, input: TxInput) => Promise<void>;
   deleteTx: (id: number) => Promise<void>;
+  approveTx: (id: number) => Promise<void>;
+  denyTx: (id: number) => Promise<void>;
   addCat: (name: string, icon: string, color: string) => Promise<void>;
   updateCat: (id: number, name: string, icon: string, color: string) => Promise<void>;
   deleteCat: (id: number) => Promise<void>;
@@ -28,6 +33,8 @@ interface StoreValue {
   verifyPin: (pin: string) => Promise<boolean>;
   removePin: () => Promise<void>;
   saveBio: (enabled: boolean) => Promise<void>;
+  // approval settings
+  saveApprovalSettings: (threshold: number, allowBelow: boolean) => Promise<void>;
 }
 
 const Ctx = createContext<StoreValue | null>(null);
@@ -35,18 +42,26 @@ const Ctx = createContext<StoreValue | null>(null);
 export function StoreProvider({children}: {children: React.ReactNode}) {
   const [loading, setLoading] = useState(true);
   const [txs, setTxs] = useState<Tx[]>([]);
+  const [pending, setPending] = useState<Tx[]>([]);
   const [cats, setCats] = useState<Category[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [progress, setProgress] = useState<Record<string, number>>({});
   const [pinSet, setPinSet] = useState(false);
   const [bioEnabled, setBioEnabled] = useState(false);
   const [bioAvailable, setBioAvailable] = useState(false);
+  const [threshold, setThreshold] = useState(0.65);
+  const [allowBelow, setAllowBelow] = useState(true);
 
   const refresh = useCallback(async () => {
     try {
-      const [t, c] = await Promise.all([Loca.listTransactions(), Loca.listCategories()]);
+      const [t, c, p] = await Promise.all([
+        Loca.listTransactions(),
+        Loca.listCategories(),
+        Loca.listPendingTransactions(),
+      ]);
       setTxs(JSON.parse(t));
       setCats(JSON.parse(c));
+      setPending(JSON.parse(p));
     } catch (e) {
       console.warn('refresh failed', e);
     }
@@ -71,9 +86,19 @@ export function StoreProvider({children}: {children: React.ReactNode}) {
     }
   }, []);
 
+  const refreshSettings = useCallback(async () => {
+    try {
+      const s = JSON.parse(await Loca.getApprovalSettings());
+      if (typeof s.threshold === 'number') setThreshold(s.threshold);
+      setAllowBelow(!!s.allowBelowThreshold);
+    } catch (e) {
+      console.warn('refreshSettings failed', e);
+    }
+  }, []);
+
   useEffect(() => {
     (async () => {
-      await Promise.all([refresh(), refreshModels(), refreshSecurity()]);
+      await Promise.all([refresh(), refreshModels(), refreshSecurity(), refreshSettings()]);
       setLoading(false);
     })();
     const subs = [
@@ -91,7 +116,7 @@ export function StoreProvider({children}: {children: React.ReactNode}) {
       }),
     ];
     return () => subs.forEach(s => s.remove());
-  }, [refresh, refreshModels, refreshSecurity]);
+  }, [refresh, refreshModels, refreshSecurity, refreshSettings]);
 
   const addTx = useCallback(
     async (input: TxInput) => {
@@ -113,6 +138,22 @@ export function StoreProvider({children}: {children: React.ReactNode}) {
   const deleteTx = useCallback(
     async (id: number) => {
       await Loca.deleteTransaction(id);
+      await refresh();
+    },
+    [refresh],
+  );
+
+  const approveTx = useCallback(
+    async (id: number) => {
+      await Loca.approveTransaction(id);
+      await refresh();
+    },
+    [refresh],
+  );
+
+  const denyTx = useCallback(
+    async (id: number) => {
+      await Loca.denyTransaction(id);
       await refresh();
     },
     [refresh],
@@ -184,18 +225,30 @@ export function StoreProvider({children}: {children: React.ReactNode}) {
     await refreshSecurity();
   }, [refreshSecurity]);
 
+  const saveApprovalSettings = useCallback(async (nextThreshold: number, nextAllowBelow: boolean) => {
+    const clamped = Math.min(1, Math.max(0, nextThreshold));
+    setThreshold(clamped);
+    setAllowBelow(nextAllowBelow);
+    await Loca.setApprovalSettings(JSON.stringify({threshold: clamped, allowBelowThreshold: nextAllowBelow}));
+  }, []);
+
   const value = useMemo<StoreValue>(
     () => ({
       loading,
       txs,
+      pending,
       cats,
       models,
       progress,
+      threshold,
+      allowBelow,
       refresh,
       refreshModels,
       addTx,
       updateTx,
       deleteTx,
+      approveTx,
+      denyTx,
       addCat,
       updateCat,
       deleteCat,
@@ -209,11 +262,13 @@ export function StoreProvider({children}: {children: React.ReactNode}) {
       verifyPin,
       removePin,
       saveBio,
+      saveApprovalSettings,
     }),
     [
-      loading, txs, cats, models, progress, refresh, refreshModels, addTx, updateTx, deleteTx,
-      addCat, updateCat, deleteCat, downloadModel, deleteModel, pinSet, bioEnabled, bioAvailable,
-      refreshSecurity, savePin, verifyPin, removePin, saveBio,
+      loading, txs, pending, cats, models, progress, threshold, allowBelow, refresh, refreshModels, addTx,
+      updateTx, deleteTx, approveTx, denyTx, addCat, updateCat, deleteCat, downloadModel, deleteModel,
+      pinSet, bioEnabled, bioAvailable, refreshSecurity, savePin, verifyPin, removePin, saveBio,
+      saveApprovalSettings,
     ],
   );
 

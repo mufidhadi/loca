@@ -1,7 +1,7 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import {View, ScrollView, Alert} from 'react-native';
+import {View, ScrollView, Alert, Pressable} from 'react-native';
 import Animated, {FadeInDown} from 'react-native-reanimated';
-import {Button, Switch, Typography} from 'heroui-native';
+import {Button, Slider, Switch, Typography} from 'heroui-native';
 import {C} from '../theme';
 import {useStore} from '../store';
 import {Loca} from '../native';
@@ -11,11 +11,16 @@ import {Pill, SectionHeader} from '../ui';
 export default function Settings({
   onOpenModels,
   onPinSetup,
+  onOpenApprovals,
 }: {
   onOpenModels: () => void;
   onPinSetup: (mode: 'set' | 'change') => void;
+  onOpenApprovals: () => void;
 }) {
-  const {pinSet, bioEnabled, bioAvailable, saveBio, removePin, models, refresh} = useStore();
+  const {
+    pinSet, bioEnabled, bioAvailable, saveBio, removePin, models, refresh,
+    pending, threshold, allowBelow, saveApprovalSettings,
+  } = useStore();
   const [notifGranted, setNotifGranted] = useState<boolean | null>(null);
   const [notifLogs, setNotifLogs] = useState<any[]>([]);
   const [testResult, setTestResult] = useState('');
@@ -48,7 +53,14 @@ export default function Settings({
       );
       const res = JSON.parse(raw);
       const status = res.status ?? 'unknown';
-      if (status === 'processed') setTestResult('Berhasil: transaksi dicatat dari notifikasi (Needle).');
+      const pct = (v: any) => `${Math.round(Number(v ?? 0) * 100)}%`;
+      if (status === 'processed') {
+        setTestResult(`Berhasil: transaksi dicatat dari notifikasi (skor keyakinan ${pct(res.confidence)} ≥ ambang ${pct(res.threshold)}).`);
+      } else if (status === 'needs_approval') {
+        setTestResult(`Skor keyakinan ${pct(res.confidence)} di bawah ambang ${pct(res.threshold)} — dicatat sebagai Need approval di tab Approval.`);
+      } else if (status === 'low_confidence') {
+        setTestResult(`Skor keyakinan ${pct(res.confidence)} di bawah ambang ${pct(res.threshold)} dan opsi Need approval nonaktif — transaksi tidak dicatat.`);
+      } else if (status === 'ignored') setTestResult('Diabaikan: teks tidak tampak seperti transaksi keuangan (tanpa nominal rupiah).');
       else if (status === 'skipped') setTestResult('Needle menilai teks ini bukan transaksi keuangan.');
       else if (status === 'no_model') setTestResult('Model Needle belum diunduh.');
       else if (status === 'duplicate') setTestResult('Notifikasi yang sama baru saja diproses.');
@@ -73,6 +85,16 @@ export default function Settings({
         },
       },
     ]);
+  };
+
+  const STATUS_LABEL: Record<string, string> = {
+    processed: 'dicatat',
+    needs_approval: 'approval',
+    low_confidence: 'ditolak',
+    ignored: 'diabaikan',
+    skipped: 'dilewati',
+    no_model: 'tanpa model',
+    error: 'error',
   };
 
   const downloaded = models.filter(m => m.downloaded).length;
@@ -129,6 +151,7 @@ export default function Settings({
             isSelected={bioEnabled}
             isDisabled={!pinSet || !bioAvailable}
             onSelectedChange={v => saveBio(v)}
+            animation="disable-all"
           />
         </View>
       </View>
@@ -170,11 +193,94 @@ export default function Settings({
                 <Typography type="body-xs" style={{color: C.text, flex: 1}} numberOfLines={1}>
                   {l.title || l.packageName}: {l.content}
                 </Typography>
-                <Typography type="body-xs" style={{color: l.status === 'processed' ? C.success : C.muted}}>{l.status}</Typography>
+                <Typography type="body-xs" style={{color: l.status === 'processed' ? C.success : l.status === 'needs_approval' ? C.warning : C.muted}}>{STATUS_LABEL[l.status] ?? l.status}</Typography>
               </View>
             ))}
           </View>
         ) : null}
+      </View>
+
+      {/* Ambang keyakinan */}
+      <SectionHeader title="Ambang keyakinan" />
+      <View style={{backgroundColor: C.surface, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: C.border, gap: 14}}>
+        <View style={{flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12}}>
+          <View style={{flex: 1, gap: 2}}>
+            <Typography type="body" style={{color: C.text, fontWeight: '600'}}>Ambang keyakinan transaksi otomatis</Typography>
+            <Typography type="body-xs" style={{color: C.muted, lineHeight: 17}}>
+              Notifikasi keuangan hanya langsung dicatat jika skor keyakinan ≥ ambang. Skor dihitung dari keyakinan model, validasi nominal, dan sinyal transaksi.
+            </Typography>
+          </View>
+          <View style={{backgroundColor: C.accentSoft, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12}}>
+            <Typography type="h4" style={{color: C.accent}}>{Math.round(threshold * 100)}%</Typography>
+          </View>
+        </View>
+
+        <Slider
+          value={Math.round(threshold * 100)}
+          onChange={v => {
+            const pct = Array.isArray(v) ? v[0] : v;
+            saveApprovalSettings(pct / 100, allowBelow);
+          }}
+          minValue={0}
+          maxValue={100}
+          step={5}
+          animation="disable-all">
+          <Slider.Track>
+            <Slider.Fill />
+            <Slider.Thumb />
+          </Slider.Track>
+        </Slider>
+        <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>
+          <Typography type="body-xs" style={{color: C.dim}}>0% · semua dicatat</Typography>
+          <Typography type="body-xs" style={{color: C.dim}}>100% · semua perlu approval</Typography>
+        </View>
+        <View style={{flexDirection: 'row', gap: 8, flexWrap: 'wrap'}}>
+          {([
+            [40, 'Longgar'],
+            [65, 'Disarankan'],
+            [80, 'Ketat'],
+          ] as [number, string][]).map(([p, label]) => {
+            const active = Math.round(threshold * 100) === p;
+            return (
+              <Pressable
+                key={p}
+                onPress={() => saveApprovalSettings(p / 100, allowBelow)}
+                style={{paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: active ? C.accent : C.surface2}}>
+                <Typography type="body-xs" style={{color: active ? '#fff' : C.muted, fontWeight: '600'}}>
+                  {p}% · {label}
+                </Typography>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={{height: 1, backgroundColor: C.border, opacity: 0.6}} />
+
+        <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12}}>
+          <View style={{flex: 1, gap: 2}}>
+            <Typography type="body" style={{color: C.text, fontWeight: '600'}}>Catat yang di bawah ambang sebagai “Need approval”</Typography>
+            <Typography type="body-xs" style={{color: C.muted, lineHeight: 17}}>
+              {allowBelow
+                ? 'Aktif — transaksi di bawah ambang tetap disimpan dengan label Need approval di tab Approval untuk disetujui, diedit, atau ditolak.'
+                : 'Nonaktif — transaksi di bawah ambang ditolak dan tidak dicatat.'}
+            </Typography>
+          </View>
+          <Switch
+            isSelected={allowBelow}
+            onSelectedChange={v => saveApprovalSettings(threshold, v)}
+            animation="disable-all"
+          />
+        </View>
+
+        <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, backgroundColor: C.surface2, borderRadius: 14, padding: 12}}>
+          <View style={{flex: 1, gap: 2}}>
+            <Typography type="body-sm" style={{color: C.text, fontWeight: '600'}}>{pending.length} transaksi menunggu approval</Typography>
+            <Typography type="body-xs" style={{color: C.muted}}>Setujui, edit, atau tolak di tab Approval.</Typography>
+          </View>
+          <Button size="sm" variant="secondary" onPress={onOpenApprovals}>
+            <Button.Label>Buka</Button.Label>
+          </Button>
+        </View>
       </View>
 
       {/* Model */}

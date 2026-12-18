@@ -4,7 +4,6 @@ import Animated, {
   useSharedValue,
   useAnimatedStyle,
   useAnimatedProps,
-  withSpring,
   withTiming,
   withRepeat,
   withSequence,
@@ -18,7 +17,7 @@ import {C} from './theme';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-/** Pressable with spring scale feedback (works everywhere, also wraps Hero UI buttons). */
+/** Pressable with subtle timing scale feedback (no spring / bounce). */
 export function Press({
   children,
   onPress,
@@ -42,10 +41,10 @@ export function Press({
         className={className}
         disabled={disabled}
         onPressIn={() => {
-          scale.value = withSpring(scaleTo, {damping: 25, stiffness: 300});
+          scale.value = withTiming(scaleTo, {duration: 110, easing: Easing.out(Easing.quad)});
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, {damping: 26, stiffness: 260});
+          scale.value = withTiming(1, {duration: 150, easing: Easing.out(Easing.quad)});
         }}
         onPress={onPress}>
         {children}

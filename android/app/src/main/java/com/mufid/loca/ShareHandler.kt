@@ -10,11 +10,19 @@ import java.io.FileOutputStream
 /**
  * Receives Android share intents (ACTION_SEND with an image MIME type): copies the shared image into the app
  * cache and notifies JS via the "locaShareImage" event (or getPendingShare on cold start).
+ * Also handles local debug deep links (loca://debug/image?path=... and loca://debug/voice?path=...)
+ * so image/voice inference can be exercised end-to-end without the system share sheet or microphone.
  */
 object ShareHandler {
     @Volatile
     var pendingShare: String? = null
         private set
+
+    @Volatile
+    private var pendingVoice: String? = null
+
+    @Volatile
+    private var pendingNotify: String? = null
 
     fun takePending(): String? {
         val p = pendingShare
@@ -22,9 +30,25 @@ object ShareHandler {
         return p
     }
 
+    fun takePendingVoice(): String? {
+        val p = pendingVoice
+        pendingVoice = null
+        return p
+    }
+
+    fun takePendingNotify(): String? {
+        val p = pendingNotify
+        pendingNotify = null
+        return p
+    }
+
     fun handle(ctx: Context, intent: Intent?) {
         if (intent == null) return
         val action = intent.action ?: return
+        if (action == Intent.ACTION_VIEW) {
+            handleDebugLink(intent.data)
+            return
+        }
         if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
         val type = intent.type ?: ""
         if (!type.startsWith("image/")) return
@@ -57,6 +81,29 @@ object ShareHandler {
                 LocaEvents.emit("locaShareImage", out.absolutePath)
             }
         } catch (_: Throwable) {
+        }
+    }
+
+    private fun handleDebugLink(uri: Uri?) {
+        if (uri == null || uri.scheme != "loca" || uri.host != "debug") return
+        when (uri.path?.trim('/')?.lowercase()) {
+            "notify" -> {
+                val title = uri.getQueryParameter("title") ?: "Simulasi"
+                val text = uri.getQueryParameter("text") ?: return
+                val payload = org.json.JSONObject().put("title", title).put("text", text).toString()
+                pendingNotify = payload
+                LocaEvents.emit("locaDebugNotify", payload)
+            }
+            "voice" -> {
+                val path = uri.getQueryParameter("path")?.takeIf { it.isNotBlank() } ?: return
+                pendingVoice = path
+                LocaEvents.emit("locaDebugVoice", path)
+            }
+            "image", "mirage" -> {
+                val path = uri.getQueryParameter("path")?.takeIf { it.isNotBlank() } ?: return
+                pendingShare = path
+                LocaEvents.emit("locaShareImage", path)
+            }
         }
     }
 }

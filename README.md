@@ -5,16 +5,18 @@
 ## Features
 
 - **Financial health dashboard** — savings score (0–100) from monthly income/expense, savings rate, spending control and 7-day consistency, category breakdown and weekly spending bars.
-- **Notification → transaction (background)** — a `NotificationListenerService` reads notification text, runs it through the on-device **Needle 3** model (tool calling / structured extraction) and inserts the extracted transaction into the local SQLite database.
-- **Share image → transaction** — share a photo / screenshot from any app to `loca`; **Mirage** reads it and fills a structured receipt form (`merchant`, `amount`, `category`, `kind`), which becomes a transaction after you review it.
-- **Camera** — capture a receipt in-app; Mirage extracts it into the same structured form.
+- **Notification → transaction (background)** — a `NotificationListenerService` reads notification text, checks it against a deterministic pre-filter (skips promos, OTPs and chat), normalizes rupiah formatting, runs it through the on-device **Needle 3** model (tool calling / structured extraction) and applies a **confidence threshold** before storing.
+- **Confidence threshold + Approval queue** — Settings → *Ambang keyakinan* has a 0–100% slider (default 65%, presets 40/65/80%) and the option *"Catat yang di bawah ambang sebagai Need approval"*. If enabled, below-threshold captures are stored with **Need approval** status in a dedicated **Approval** tab (not counted on the dashboard) where you can **Setujui**, **Edit** (save & approve), or **Tolak** (delete after inline confirmation). If disabled, below-threshold captures are rejected and logged as `low_confidence`.
+- **Confidence score** — each Needle draft gets a 0–1 Loca score combining model confidence, grounded/spoken amount, transaction-direction keywords, financial-keyword pre-filter and whether the model emitted a normal function call or agreed on kind. It is shown on the review screen, in the Approval queue, and in notification test results.
+- **Share image → transaction** — share a photo / screenshot from any app to `loca`; **Mirage** runs on-device OCR (`sections: ["text"]`, returning structured `string` / `bbox` / `score` lines) and Loca's parser derives `merchant`, `amount` (from TOTAL / fallback), `category` and `kind`.
+- **Camera & gallery** — capture a receipt in-app or pick a screenshot from the gallery; both run the same Mirage pipeline. Launching the system camera/gallery picker does **not** trigger the PIN lock when returning.
 - **Correction screen** — every Mirage/Needle/Whistle result opens a review screen where you can fix amount, merchant, category, date and note; the raw structured output JSON is visible for transparency.
 - **Manual CRUD** — create, edit and delete transactions by hand.
-- **Voice input (Indonesian)** — record a sentence with **Whistle ID** (specialized Indonesian Whisper model) on device → transcript → Needle extracts the transaction.
-- **Categories** — create, edit, delete categories (icon + colour); deleting moves transactions to *Lainnya*.
-- **Security** — 6-digit PIN (PBKDF2-HMAC-SHA256, salted) and optional biometric unlock (Android `BiometricPrompt`); the app re-locks when sent to background.
+- **Voice input (Indonesian)** — record a sentence with **Whistle ID** (specialized Indonesian Whisper model) on device → transcript → Needle extracts the transaction. Indonesian number words (`dua puluh lima ribu` → 25000) are parsed deterministically so spoken amounts are not mis-converted by the tiny model.
+- **Categories** — create, edit, delete categories (icon + colour); deleting moves transactions to *Lainnya*. Tap any category to open **Detail Kategori**: totals (expense/income), this-month net, average, largest transaction, share of total spending/income with a progress bar, kind filter chips (when a category has both), and the category's transactions grouped by month with monthly subtotals. Statistics and monthly groups update live from the local DB.
+- **Security** — 6-digit PIN (PBKDF2-HMAC-SHA256, salted) and optional biometric unlock (Android `BiometricPrompt`); the app re-locks when sent to background (except while an in-app camera/gallery picker is open).
 - **Model manager** — download / delete the three on-device models (`needle3.cact`, `mirage.cact`, `whistle-id-v6-soup50.cact`) with progress and SHA-256 verification.
-- **Hero UI Native + Uniwind** design system, dark theme, many morphing transitions (Reanimated 4): floating action button → add sheet, animated health ring, animated weekly bars, layout transitions on chips/cards, screen fade/zoom transitions, pulsing voice capture rings.
+- **Hero UI Native + Uniwind** design system, dark theme forced via `Uniwind.setTheme('dark')`, portrait-locked, **lucide-react-native** icons, and smooth **timing-based** transitions (Reanimated 4, no spring/bounce): floating action button → add sheet, animated health ring, animated weekly bars, layout transitions on chips/cards, fade/slide screen transitions, pulsing voice capture rings.
 
 ## App identity
 
@@ -42,11 +44,12 @@ UI (React Native + Hero UI Native + Uniwind + Reanimated)
 Kotlin layer (com.mufid.loca)
   ├─ CactusEngine — process-wide, synchronized Cactus runtime (Needle / Mirage / Whistle)
   ├─ LocaModels   — model catalog + download / SHA-256 verification
-  ├─ LocaDb       — SQLite: transactions, categories, notification_log
-  ├─ LocaExtract  — normalizes Needle / Mirage / Whistle structured output into drafts
-  ├─ LocaNotificationListenerService — background notification → Needle → DB
-  ├─ ShareHandler — ACTION_SEND image/* → cache → JS review flow
-  ├─ LocaModule   — models, inference, DB, voice (AudioRecord), camera/gallery, security
+  ├─ LocaDb       — SQLite v3: transactions (status approved/pending, confidence), categories, notification_log
+  ├─ LocaSettings — SharedPreferences: approval threshold (default 0.65) + allow-below-threshold flag
+  ├─ LocaExtract  — Needle/Mirage/Whistle normalizers, grounded-amount selection, spoken-number parser, confidence score
+  ├─ LocaNotificationListenerService — background notification → pre-filter → Needle → threshold gate → DB (approved/pending/rejected)
+  ├─ ShareHandler — ACTION_SEND image/* + debug deep links (loca://debug/...) → cache → JS flow
+  ├─ LocaModule   — models, inference, DB, voice (AudioRecord), camera/gallery, approval settings, security
   └─ cactus_jni.cpp — JNI bridge to libcactus.a (cactus_load / cactus_init / cactus_complete / cactus_describe / cactus_transcribe)
 ```
 
@@ -62,8 +65,32 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Grant notification access from **Pengaturan → Notifikasi keuangan → Buka izin notifikasi** to let the background listener read notifications.
 
+## Testing debug hooks (local only)
+
+For manual verification without external apps/microphone, the app accepts local `loca://debug/...` deep links:
+
+```bash
+# Run an image through Mirage from a path readable by the app (e.g. app cache)
+adb shell am start -a android.intent.action.VIEW \
+  -d 'loca://debug/image?path=%2Fdata%2Fuser%2F0%2Fcom.mufid.loca%2Fcache%2Fstruk.png' \
+  -n com.mufid.loca/.MainActivity
+
+# Run a 16 kHz mono 16-bit WAV through Whistle ID → Needle → Review
+adb shell am start -a android.intent.action.VIEW \
+  -d 'loca://debug/voice?path=%2Fdata%2Fuser%2F0%2Fcom.mufid.loca%2Fcache%2Fvoice.wav' \
+  -n com.mufid.loca/.MainActivity
+
+# Simulate a notification through the same handler as the background listener
+adb shell am start -a android.intent.action.VIEW \
+  -d 'loca://debug/notify?title=BCA%20Mobile&text=Pembayaran%20Rp%2025.000%20ke%20Kopi%20Kenangan%20berhasil.' \
+  -n com.mufid.loca/.MainActivity
+```
+
+The in-app **Atur → Notifikasi keuangan → Tes notifikasi** button also runs `simulateNotification()` synchronously and shows the resulting status (score vs threshold, `processed`, `needs_approval`, or `low_confidence`).
+
 ## Notes
 
 - The in-app model download needs internet once; inference never does.
-- `notifications` extracted transactions are inserted directly; image/voice results always go through the correction screen first.
-- JNI built for `arm64-v8a` only.
+- Notification transactions pass the threshold gate (auto-approved when score ≥ threshold; otherwise *Need approval* or rejected depending on the setting). Image/voice results always go through the correction screen first and are saved as approved when you confirm.
+- `notify` debug links and simulated notifications use the same code path as the real `NotificationListenerService`.
+- JNI built for `arm64-v8a` only. Verified on Android 15 (Moto g45 5G) and Android 9 (Sony 701SO, API 28).

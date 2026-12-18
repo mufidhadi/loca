@@ -53,7 +53,7 @@ export default function Models({onBack, onDone}: {onBack?: () => void; onDone?: 
           const p = progress[m.id];
           const downloading = typeof p === 'number' && !m.downloaded;
           return (
-            <Animated.View key={m.id} entering={FadeInDown.delay(i * 70).duration(380)} layout={LinearTransition.springify().damping(28).stiffness(240)}>
+            <Animated.View key={m.id} entering={FadeInDown.delay(i * 70).duration(380)} layout={LinearTransition.duration(220)}>
               <View style={{backgroundColor: C.surface, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: C.border, gap: 10}}>
                 <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}}>
                   <View style={{flexDirection: 'row', alignItems: 'center', gap: 10}}>

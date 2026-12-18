@@ -21,11 +21,12 @@ class LocaNotificationListenerService : NotificationListenerService() {
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim() ?: ""
         val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim() ?: ""
         val sub = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim() ?: ""
+        val body = listOf(text, big, sub).filter { it.isNotBlank() }.distinct().joinToString("\n")
         val content = listOf(title, text, big, sub).filter { it.isNotBlank() }.distinct().joinToString("\n")
         if (content.isBlank()) return
         val app = applicationContext
         val pkg = sbn.packageName
-        executor.execute { handleNotification(app, pkg, title, content) }
+        executor.execute { handleNotification(app, pkg, title, content, body.ifBlank { title }) }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {}
@@ -39,7 +40,7 @@ class LocaNotificationListenerService : NotificationListenerService() {
          * Process one notification text through Needle and insert a transaction if the model
          * returned a function call. Returns the structured result (for simulateNotification tests).
          */
-        fun handleNotification(ctx: Context, pkg: String, title: String, content: String): JSONObject {
+        fun handleNotification(ctx: Context, pkg: String, title: String, content: String, body: String = content): JSONObject {
             val db = LocaDb.get(ctx)
             val result = JSONObject()
             val key = (pkg + "|" + content).hashCode().toString()
@@ -60,7 +61,16 @@ class LocaNotificationListenerService : NotificationListenerService() {
                 return result
             }
 
-            val resStr = CactusEngine.needleExtract(ctx, content)
+            val analysisText = body.ifBlank { content }
+            // Cheap deterministic filter before inference: skip promos, OTPs and chat without money.
+            if (!LocaExtract.looksLikeTransaction(analysisText)) {
+                db.logNotification(pkg, title, content, "ignored", null, "")
+                result.put("status", "ignored")
+                return result
+            }
+            // Normalize "Rp 25.000" -> "Rp 25000" so Needle grounds the amount correctly.
+            val modelText = LocaExtract.normalizeMoneyText(analysisText)
+            val resStr = CactusEngine.needleExtract(ctx, modelText)
             result.put("engine", resStr)
             val res = try {
                 JSONObject(resStr)
@@ -74,13 +84,25 @@ class LocaNotificationListenerService : NotificationListenerService() {
                 return result
             }
             val raw = res.optString("raw", "")
-            val draft = LocaExtract.needleToDraft(raw)
+            val draft = LocaExtract.needleToDraft(raw, analysisText)
             if (draft == null) {
                 db.logNotification(pkg, title, content, "skipped", null, raw)
                 result.put("status", "skipped")
                 return result
             }
+            val confidence = draft.optDouble("confidence", 0.0)
+            val prefs = LocaSettings.approval(ctx)
+            val belowThreshold = confidence < prefs.threshold
+            result.put("confidence", confidence)
+            result.put("threshold", prefs.threshold)
+            if (belowThreshold && !prefs.allowBelowThreshold) {
+                // Below threshold and the user disabled "Need approval" capture: reject the input.
+                db.logNotification(pkg, title, content, "low_confidence", null, raw)
+                result.put("status", "low_confidence")
+                return result
+            }
             try {
+                val status = if (belowThreshold) "pending" else "approved"
                 val tx = JSONObject()
                     .put("amount", draft.getDouble("amount"))
                     .put("kind", draft.getString("kind"))
@@ -90,12 +112,16 @@ class LocaNotificationListenerService : NotificationListenerService() {
                     .put("date", draft.getString("date"))
                     .put("source", "notification")
                     .put("rawJson", raw)
+                    .put("status", status)
+                    .put("confidence", confidence)
                 val id = db.addTransaction(tx)
-                db.logNotification(pkg, title, content, "processed", id, raw)
-                result.put("status", "processed")
+                val logStatus = if (belowThreshold) "needs_approval" else "processed"
+                db.logNotification(pkg, title, content, logStatus, id, raw)
+                result.put("status", logStatus)
+                result.put("needsApproval", belowThreshold)
                 result.put("transactionId", id)
                 result.put("draft", draft)
-                LocaEvents.emit("locaTransactionsChanged", "notification")
+                LocaEvents.emit("locaTransactionsChanged", if (belowThreshold) "notification_pending" else "notification")
             } catch (t: Throwable) {
                 db.logNotification(pkg, title, content, "error", null, raw)
                 result.put("status", "error")

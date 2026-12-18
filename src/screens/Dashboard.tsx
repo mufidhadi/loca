@@ -27,7 +27,7 @@ export default function Dashboard({onSeeAll, onOpenTx}: {onSeeAll: () => void; o
       </Animated.View>
 
       {/* Health score */}
-      <Animated.View entering={FadeInDown.delay(60).duration(420)} layout={LinearTransition.springify().damping(28).stiffness(240)}>
+      <Animated.View entering={FadeInDown.delay(60).duration(420)} layout={LinearTransition.duration(220)}>
         <Card>
           <Card.Body className="gap-3">
             <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}}>
@@ -65,7 +65,7 @@ export default function Dashboard({onSeeAll, onOpenTx}: {onSeeAll: () => void; o
 
       {/* Income / Expense */}
       <View style={{flexDirection: 'row', gap: 12, marginTop: 12}}>
-        <Animated.View entering={FadeInDown.delay(120).duration(420)} style={{flex: 1}} layout={LinearTransition.springify().damping(28).stiffness(240)}>
+        <Animated.View entering={FadeInDown.delay(120).duration(420)} style={{flex: 1}} layout={LinearTransition.duration(220)}>
           <View style={{backgroundColor: C.surface, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: C.border, gap: 4}}>
             <View style={{flexDirection: 'row', alignItems: 'center', gap: 5}}>
               <ArrowDownLeft size={13} color={C.success} />
@@ -75,7 +75,7 @@ export default function Dashboard({onSeeAll, onOpenTx}: {onSeeAll: () => void; o
             <Typography type="body-xs" style={{color: C.dim}}>{formatIDR(d.income)}</Typography>
           </View>
         </Animated.View>
-        <Animated.View entering={FadeInDown.delay(160).duration(420)} style={{flex: 1}} layout={LinearTransition.springify().damping(28).stiffness(240)}>
+        <Animated.View entering={FadeInDown.delay(160).duration(420)} style={{flex: 1}} layout={LinearTransition.duration(220)}>
           <View style={{backgroundColor: C.surface, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: C.border, gap: 4}}>
             <View style={{flexDirection: 'row', alignItems: 'center', gap: 5}}>
               <ArrowUpRight size={13} color={C.danger} />
@@ -148,7 +148,7 @@ export default function Dashboard({onSeeAll, onOpenTx}: {onSeeAll: () => void; o
       ) : (
         <View style={{gap: 10}}>
           {recent.map(tx => (
-            <Animated.View key={tx.id} entering={FadeInDown.duration(300)} layout={LinearTransition.springify().damping(28).stiffness(240)}>
+            <Animated.View key={tx.id} entering={FadeInDown.duration(300)} layout={LinearTransition.duration(220)}>
               <TxRow tx={tx} onPress={() => onOpenTx(tx)} />
             </Animated.View>
           ))}

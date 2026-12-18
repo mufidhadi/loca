@@ -12,7 +12,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Local-only SQLite database for Loca (transactions, categories, notification log). */
-class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db", null, 2) {
+class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db", null, 3) {
 
     companion object {
         const val DEFAULT_CATEGORY = "Lainnya"
@@ -52,6 +52,8 @@ class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db",
                 date TEXT NOT NULL,
                 source TEXT NOT NULL DEFAULT 'manual',
                 raw_json TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'approved',
+                confidence REAL NOT NULL DEFAULT 1.0,
                 created_at INTEGER NOT NULL,
                 updated_at INTEGER NOT NULL
             )""",
@@ -84,6 +86,11 @@ class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db",
                 cv.put("icon", icon)
                 db.update("categories", cv, "name = ?", arrayOf(name))
             }
+        }
+        if (oldVersion < 3) {
+            // v3 adds approval status and confidence score for threshold-gated auto capture.
+            db.execSQL("ALTER TABLE transactions ADD COLUMN status TEXT NOT NULL DEFAULT 'approved'")
+            db.execSQL("ALTER TABLE transactions ADD COLUMN confidence REAL NOT NULL DEFAULT 1.0")
         }
     }
 
@@ -190,19 +197,43 @@ class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db",
         .put("categoryName", if (c.isNull(11)) DEFAULT_CATEGORY else c.getString(11))
         .put("categoryIcon", if (c.isNull(12)) "package" else c.getString(12))
         .put("categoryColor", if (c.isNull(13)) "#6B7280" else c.getString(13))
+        .put("status", if (c.isNull(14)) "approved" else c.getString(14))
+        .put("confidence", if (c.isNull(15)) 1.0 else c.getDouble(15))
 
     private val TX_SELECT =
-        "SELECT t.id, t.amount, t.kind, t.category_id, t.merchant, t.note, t.date, t.source, t.raw_json, t.created_at, t.updated_at, c.name, c.icon, c.color " +
+        "SELECT t.id, t.amount, t.kind, t.category_id, t.merchant, t.note, t.date, t.source, t.raw_json, t.created_at, t.updated_at, c.name, c.icon, c.color, t.status, t.confidence " +
             "FROM transactions t LEFT JOIN categories c ON c.id = t.category_id "
 
+    /** Approved transactions only — pending (Need approval) rows live in the Approval tab. */
     @Synchronized
     fun listTransactions(): JSONArray {
         val arr = JSONArray()
-        readableDatabase.rawQuery("$TX_SELECT ORDER BY t.date DESC, t.id DESC", null).use { c ->
+        readableDatabase.rawQuery("$TX_SELECT WHERE t.status = 'approved' ORDER BY t.date DESC, t.id DESC", null).use { c ->
             while (c.moveToNext()) arr.put(txJson(c))
         }
         return arr
     }
+
+    @Synchronized
+    fun listPendingTransactions(): JSONArray {
+        val arr = JSONArray()
+        readableDatabase.rawQuery("$TX_SELECT WHERE t.status = 'pending' ORDER BY t.created_at DESC, t.id DESC", null).use { c ->
+            while (c.moveToNext()) arr.put(txJson(c))
+        }
+        return arr
+    }
+
+    @Synchronized
+    fun approveTransaction(id: Long): Boolean {
+        val cv = ContentValues()
+        cv.put("status", "approved")
+        cv.put("updated_at", System.currentTimeMillis())
+        return writableDatabase.update("transactions", cv, "id = ?", arrayOf(id.toString())) > 0
+    }
+
+    @Synchronized
+    fun denyTransaction(id: Long): Boolean =
+        writableDatabase.delete("transactions", "id = ? AND status = 'pending'", arrayOf(id.toString())) > 0
 
     @Synchronized
     fun getTransaction(id: Long): JSONObject? {
@@ -231,6 +262,8 @@ class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db",
         cv.put("date", normalizeDate(o.optString("date", "")))
         cv.put("source", o.optString("source", defaultSource))
         cv.put("raw_json", o.optString("rawJson", ""))
+        cv.put("status", if (o.optString("status", "approved") == "pending") "pending" else "approved")
+        cv.put("confidence", o.optDouble("confidence", 1.0))
         cv.put("created_at", now)
         cv.put("updated_at", now)
         return writableDatabase.insertOrThrow("transactions", null, cv)
@@ -252,6 +285,9 @@ class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db",
         cv.put("merchant", o.optString("merchant", ""))
         cv.put("note", o.optString("note", ""))
         cv.put("date", normalizeDate(o.optString("date", "")))
+        if (o.has("status") && !o.isNull("status")) {
+            cv.put("status", if (o.optString("status") == "pending") "pending" else "approved")
+        }
         cv.put("updated_at", System.currentTimeMillis())
         return writableDatabase.update("transactions", cv, "id = ?", arrayOf(id.toString())) > 0
     }

@@ -94,7 +94,7 @@ export default function Review({
         <View style={{flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap'}}>
           <Pill label={sourceLabel(source)} color={C.accent} bg={C.accentSoft} />
           {draft?.confidence ? (
-            <Pill label={`Keyakinan ${Math.round((draft.confidence ?? 0) * 100)}%`} color={C.muted} />
+            <Pill label={`Skor keyakinan ${Math.round((draft.confidence ?? 0) * 100)}%`} color={C.muted} />
           ) : null}
           {!draft ? <Pill label="Tidak yakin — isi manual" color={C.warning} bg={C.warningSoft} /> : null}
         </View>
@@ -149,7 +149,7 @@ export default function Review({
           <Typography type="body-sm" style={{color: C.text}}>Kategori</Typography>
           <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>
             {cats.map(c => (
-              <Animated.View key={c.id} layout={LinearTransition.springify().damping(28).stiffness(240)}>
+              <Animated.View key={c.id} layout={LinearTransition.duration(220)}>
                 <Chip size="sm" variant={categoryName === c.name ? 'primary' : 'secondary'} onPress={() => setCategoryName(c.name)}>
                   <View style={{flexDirection: 'row', alignItems: 'center', gap: 6}}>
                     <CategoryIcon name={c.icon} size={14} color={categoryName === c.name ? '#fff' : C.muted} />

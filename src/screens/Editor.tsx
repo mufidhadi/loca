@@ -11,16 +11,18 @@ import {Pill} from '../ui';
 
 export default function Editor({
   tx,
+  approveOnSave,
   onCancel,
   onSaved,
   onDeleted,
 }: {
   tx?: Tx;
+  approveOnSave?: boolean;
   onCancel: () => void;
   onSaved: (id: number) => void;
   onDeleted?: () => void;
 }) {
-  const {cats, addTx, updateTx, deleteTx} = useStore();
+  const {cats, addTx, updateTx, deleteTx, approveTx} = useStore();
   const editing = !!tx;
   const [kind, setKind] = useState<'expense' | 'income'>(tx?.kind ?? 'expense');
   const [amountText, setAmountText] = useState(tx ? String(Math.round(tx.amount)) : '');
@@ -58,6 +60,7 @@ export default function Editor({
       };
       if (editing && tx) {
         await updateTx(tx.id, input);
+        if (approveOnSave) await approveTx(tx.id);
         onSaved(tx.id);
       } else {
         const id = await addTx(input);
@@ -86,8 +89,9 @@ export default function Editor({
       </Animated.View>
 
       {editing && tx ? (
-        <View style={{marginTop: 8}}>
+        <View style={{marginTop: 8, flexDirection: 'row', gap: 8, flexWrap: 'wrap'}}>
           <Pill label={`Sumber: ${tx.source}`} color={C.muted} />
+          {tx.status === 'pending' ? <Pill label="Need approval" color={C.warning} bg={C.warningSoft} /> : null}
         </View>
       ) : null}
 
@@ -127,7 +131,7 @@ export default function Editor({
           <Typography type="body-sm" style={{color: C.text}}>Kategori</Typography>
           <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>
             {cats.map(c => (
-              <Animated.View key={c.id} layout={LinearTransition.springify().damping(28).stiffness(240)}>
+              <Animated.View key={c.id} layout={LinearTransition.duration(220)}>
                 <Chip size="sm" variant={categoryName === c.name ? 'primary' : 'secondary'} onPress={() => setCategoryName(c.name)}>
                   <View style={{flexDirection: 'row', alignItems: 'center', gap: 6}}>
                     <CategoryIcon name={c.icon} size={14} color={categoryName === c.name ? '#fff' : C.muted} />

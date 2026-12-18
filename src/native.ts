@@ -10,10 +10,10 @@ export const Loca = {
 
   // cactus
   needleExtract: (text: string): Promise<string> => N.needleExtract(text),
-  mirageAnalyze: (path: string, options = '', language = 'id'): Promise<string> =>
+  mirageAnalyze: (path: string, options = '', language = ''): Promise<string> =>
     N.mirageAnalyze(path, options, language),
   transcribeWav: (path: string, language = 'id'): Promise<string> => N.transcribeWav(path, language),
-  normalizeNeedle: (raw: string): Promise<string> => N.normalizeNeedle(raw),
+  normalizeNeedle: (raw: string, text = ''): Promise<string> => N.normalizeNeedle(raw, text),
   normalizeMirage: (raw: string): Promise<string> => N.normalizeMirage(raw),
   normalizeWhistle: (raw: string): Promise<string> => N.normalizeWhistle(raw),
 
@@ -23,6 +23,11 @@ export const Loca = {
 
   // db
   listTransactions: (): Promise<string> => N.listTransactions(),
+  listPendingTransactions: (): Promise<string> => N.listPendingTransactions(),
+  approveTransaction: (id: number): Promise<boolean> => N.approveTransaction(id),
+  denyTransaction: (id: number): Promise<boolean> => N.denyTransaction(id),
+  getApprovalSettings: (): Promise<string> => N.getApprovalSettings(),
+  setApprovalSettings: (json: string): Promise<boolean> => N.setApprovalSettings(json),
   getTransaction: (id: number): Promise<string> => N.getTransaction(id),
   addTransaction: (json: string): Promise<number> => N.addTransaction(json),
   updateTransaction: (id: number, json: string): Promise<boolean> => N.updateTransaction(id, json),
@@ -36,6 +41,8 @@ export const Loca = {
   takePhoto: (): Promise<string> => N.takePhoto(),
   pickImage: (): Promise<string> => N.pickImage(),
   getPendingShare: (): Promise<string | null> => N.getPendingShare(),
+  getPendingDebugVoice: (): Promise<string | null> => N.getPendingDebugVoice(),
+  getPendingDebugNotify: (): Promise<string | null> => N.getPendingDebugNotify(),
 
   // notifications
   notificationAccessGranted: (): Promise<boolean> => N.notificationAccessGranted(),

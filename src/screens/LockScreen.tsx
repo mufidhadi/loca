@@ -5,7 +5,7 @@ import Animated, {
   useAnimatedStyle,
   withSequence,
   withTiming,
-  withSpring,
+  Easing,
   FadeIn,
   FadeInDown,
 } from 'react-native-reanimated';
@@ -170,10 +170,10 @@ function KeyButton({label, onPress, muted, node}: {label?: string; onPress: () =
     <Animated.View style={style}>
       <Pressable
         onPressIn={() => {
-          scale.value = withSpring(0.975, {damping: 25, stiffness: 300});
+          scale.value = withTiming(0.975, {duration: 110, easing: Easing.out(Easing.quad)});
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, {damping: 26, stiffness: 250});
+          scale.value = withTiming(1, {duration: 150, easing: Easing.out(Easing.quad)});
         }}
         onPress={onPress}
         style={{

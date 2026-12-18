@@ -22,7 +22,10 @@ object CactusEngine {
     const val SYSTEM_PROMPT =
         "You are Loca, an assistant that records personal finance transactions from Indonesian notification or message text. " +
             "Extract only facts stated in the text. Amounts are in Indonesian Rupiah (IDR). " +
-            "Never invent a number, merchant or category that the text does not support."
+            "Words like 'pembayaran', 'membayar', 'bayar', 'membeli', 'pembelian', 'belanja', 'pengeluaran' or 'transfer ke' mean kind=expense. " +
+            "Words like 'menerima', 'diterima', 'gaji', 'refund', 'pemasukan' or 'transfer masuk' mean kind=income. " +
+            "Never invent a number, merchant or category that the text does not support. " +
+            "Do not call the tool for promotions, discounts, vouchers, OTP codes, reminders, or ordinary chat."
 
     val TX_TOOL_JSON = """
         [
@@ -45,18 +48,14 @@ object CactusEngine {
         ]
     """.trimIndent()
 
-    /** Mirage options: a form constrains the vision model into the fields Loca needs. */
+    /**
+     * Mirage options: ask for structured OCR text lines (bbox + score). Loca's parser then derives
+     * merchant/total/category from the structured lines. Note: Mirage 4.2.2 rejects language "id"
+     * and free-form string form fields are unreliable, while OCR text is accurate.
+     */
     val MIRAGE_RECEIPT_OPTIONS = """
         {
-          "sections": ["objects", "text"],
-          "fields": ["bbox", "score"],
-          "form": {
-            "is_receipt": {"enum": ["ya", "bukan"]},
-            "merchant": {"type": "string"},
-            "amount": {"type": "integer", "minimum": 1, "maximum": 100000000},
-            "category": {"enum": ["Makanan", "Transportasi", "Belanja", "Tagihan", "Hiburan", "Kesehatan", "Pendidikan", "Lainnya"]},
-            "kind": {"enum": ["expense", "income"]}
-          }
+          "sections": ["text"]
         }
     """.trimIndent()
 
@@ -131,7 +130,7 @@ object CactusEngine {
         return bmp
     }
 
-    fun mirageAnalyze(ctx: Context, imagePath: String, optionsJson: String = MIRAGE_RECEIPT_OPTIONS, language: String = "id"): String = synchronized(lock) {
+    fun mirageAnalyze(ctx: Context, imagePath: String, optionsJson: String = MIRAGE_RECEIPT_OPTIONS, language: String = ""): String = synchronized(lock) {
         if (!ensureLoaded(ctx, "mirage")) return err("model_mirage_missing")
         val bmp = decodeScaled(imagePath, 512) ?: return err("cannot_decode_image")
         val w = bmp.width

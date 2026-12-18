@@ -15,6 +15,8 @@ export interface Tx {
   categoryName: string;
   categoryIcon: string;
   categoryColor: string;
+  status: 'approved' | 'pending';
+  confidence: number;
 }
 
 export interface Category {

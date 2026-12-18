@@ -14,7 +14,7 @@ export default function CategoryEdit({
 }: {
   cat?: Category;
   onCancel: () => void;
-  onDone: () => void;
+  onDone: (deleted?: boolean) => void;
 }) {
   const {cats, addCat, updateCat, deleteCat} = useStore();
   const editing = !!cat;
@@ -47,7 +47,7 @@ export default function CategoryEdit({
   const remove = async () => {
     if (!cat) return;
     await deleteCat(cat.id);
-    onDone();
+    onDone(true);
   };
 
   return (

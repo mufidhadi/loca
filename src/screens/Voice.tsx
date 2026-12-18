@@ -75,7 +75,7 @@ export default function Voice({
       const needleRes = JSON.parse(needleOuter);
       if (needleRes.ok) {
         const raw = needleRes.raw as string;
-        const draftStr = await Loca.normalizeNeedle(raw);
+        const draftStr = await Loca.normalizeNeedle(raw, transcript);
         const draft = draftStr && draftStr !== 'null' ? (JSON.parse(draftStr) as Draft) : null;
         onResult({draft, raw: raw || whistleRaw, transcript});
       } else {

@@ -189,7 +189,10 @@ class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJava
     @ReactMethod
     fun mirageAnalyze(imagePath: String, optionsJson: String, language: String, promise: Promise) = run(promise) {
         val opts = if (optionsJson.isBlank()) CactusEngine.MIRAGE_RECEIPT_OPTIONS else optionsJson
-        CactusEngine.mirageAnalyze(ctx(), imagePath, opts, if (language.isBlank()) "id" else language)
+        // Mirage only accepts its own language codes (not Indonesian "id"); blank lets it pick default.
+        val lang = language.trim().lowercase()
+        val safeLang = if (lang == "id" || lang == "in") "" else lang
+        CactusEngine.mirageAnalyze(ctx(), imagePath, opts, safeLang)
     }
 
     @ReactMethod
@@ -198,8 +201,8 @@ class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJava
     }
 
     @ReactMethod
-    fun normalizeNeedle(raw: String, promise: Promise) = run(promise) {
-        LocaExtract.needleToDraft(raw)?.toString() ?: "null"
+    fun normalizeNeedle(raw: String, text: String?, promise: Promise) = run(promise) {
+        LocaExtract.needleToDraft(raw, text ?: "")?.toString() ?: "null"
     }
 
     @ReactMethod
@@ -337,6 +340,36 @@ class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJava
     }
 
     @ReactMethod
+    fun listPendingTransactions(promise: Promise) = run(promise) { LocaDb.get(ctx()).listPendingTransactions().toString() }
+
+    @ReactMethod
+    fun approveTransaction(id: Double, promise: Promise) = run(promise) {
+        LocaDb.get(ctx()).approveTransaction(id.toLong())
+    }
+
+    @ReactMethod
+    fun denyTransaction(id: Double, promise: Promise) = run(promise) {
+        LocaDb.get(ctx()).denyTransaction(id.toLong())
+    }
+
+    @ReactMethod
+    fun getApprovalSettings(promise: Promise) = run(promise) {
+        val a = LocaSettings.approval(ctx())
+        JSONObject().put("threshold", a.threshold).put("allowBelowThreshold", a.allowBelowThreshold).toString()
+    }
+
+    @ReactMethod
+    fun setApprovalSettings(json: String, promise: Promise) = run(promise) {
+        val o = JSONObject(json)
+        LocaSettings.setApproval(
+            ctx(),
+            o.optDouble("threshold", LocaSettings.DEFAULT_THRESHOLD),
+            o.optBoolean("allowBelowThreshold", LocaSettings.DEFAULT_ALLOW_BELOW),
+        )
+        true
+    }
+
+    @ReactMethod
     fun listCategories(promise: Promise) = run(promise) { LocaDb.get(ctx()).listCategories().toString() }
 
     @ReactMethod
@@ -455,6 +488,16 @@ class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJava
     @ReactMethod
     fun getPendingShare(promise: Promise) {
         promise.resolve(ShareHandler.takePending())
+    }
+
+    @ReactMethod
+    fun getPendingDebugVoice(promise: Promise) {
+        promise.resolve(ShareHandler.takePendingVoice())
+    }
+
+    @ReactMethod
+    fun getPendingDebugNotify(promise: Promise) {
+        promise.resolve(ShareHandler.takePendingNotify())
     }
 
     @ReactMethod

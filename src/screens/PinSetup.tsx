@@ -1,6 +1,6 @@
 import React, {useCallback, useState} from 'react';
 import {View, Pressable, Vibration} from 'react-native';
-import Animated, {useSharedValue, useAnimatedStyle, withSpring, FadeInDown, FadeIn} from 'react-native-reanimated';
+import Animated, {useSharedValue, useAnimatedStyle, withTiming, Easing, FadeInDown, FadeIn} from 'react-native-reanimated';
 import {Button, Typography} from 'heroui-native';
 import {Delete} from 'lucide-react-native';
 import {C} from '../theme';
@@ -32,7 +32,7 @@ export default function PinSetup({
     Vibration.vibrate(70);
     setError(message);
     setPin('');
-    shake.value = withSpring(0);
+    shake.value = 0;
   };
 
   const submit = useCallback(
@@ -151,10 +151,10 @@ function PinKey({label, onPress, muted, node}: {label?: string; onPress: () => v
     <Animated.View style={style}>
       <Pressable
         onPressIn={() => {
-          scale.value = withSpring(0.975, {damping: 25, stiffness: 300});
+          scale.value = withTiming(0.975, {duration: 110, easing: Easing.out(Easing.quad)});
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, {damping: 26, stiffness: 250});
+          scale.value = withTiming(1, {duration: 150, easing: Easing.out(Easing.quad)});
         }}
         onPress={onPress}
         style={{
