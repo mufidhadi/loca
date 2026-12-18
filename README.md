@@ -19,6 +19,12 @@
 - **Model manager** — download / delete the three on-device models (`needle3.cact`, `mirage.cact`, `whistle-id-v6-soup50.cact`) with progress and SHA-256 verification.
 - **Hero UI Native + Uniwind** design system, dark theme forced via `Uniwind.setTheme('dark')`, portrait-locked, **lucide-react-native** icons, and smooth **timing-based** transitions (Reanimated 4, no spring/bounce): floating action button → add sheet, animated health ring, animated weekly bars, layout transitions on chips/cards, fade/slide screen transitions, pulsing voice capture rings.
 
+## Architecture diagrams
+
+- [Input dari Notifikasi](docs/diagrams/diagram-1-notifikasi.png) — listener → prefilter → Needle 3 → grounding & skor → threshold → SQLite / tab Approval
+- [Input dari Foto](docs/diagrams/diagram-2-foto.png) — share sheet / kamera / galeri → PickerBridge → Mirage OCR → parser struk → Review → SQLite
+- [Input via Suara](docs/diagrams/diagram-3-suara.png) — AudioRecord → Whistle ID → Needle 3 → parser angka ucapan → Review → SQLite
+
 ## App identity
 
 - App name: **loca**
