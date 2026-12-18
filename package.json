@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "heroui-native": "1.1.2",
+    "lucide-react-native": "^1.94.0",
     "react": "19.2.3",
     "react-native": "0.87.1",
     "react-native-gesture-handler": "3.5.1",

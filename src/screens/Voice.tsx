@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Animated, {FadeInDown} from 'react-native-reanimated';
 import {Button, Spinner, Typography} from 'heroui-native';
+import {Mic, Square} from 'lucide-react-native';
 import {C} from '../theme';
 import {ensureMicPermission, Loca} from '../native';
 import {Draft} from '../types';
@@ -104,7 +105,7 @@ export default function Voice({
       </View>
 
       <Animated.View entering={FadeInDown.duration(400)} style={{alignItems: 'center', gap: 18}}>
-        <Pulse active={phase === 'recording'} color={C.accent} size={132} />
+        <Pulse active={phase === 'recording'} color={C.accent} size={132} icon={<Mic size={36} color="#fff" strokeWidth={2.2} />} />
         <Typography type="h4" style={{color: C.text}}>
           {phase === 'recording' ? 'Mendengarkan…' : phase === 'processing' ? 'Memproses…' : phase === 'error' ? 'Ups' : 'Menyiapkan mikrofon…'}
         </Typography>
@@ -120,7 +121,8 @@ export default function Voice({
       <View style={{width: '100%', gap: 12}}>
         {phase === 'recording' ? (
           <Button size="lg" onPress={finish}>
-            <Button.Label>⏹ Selesai & baca transaksi</Button.Label>
+            <Square size={14} color="#fff" fill="#fff" />
+            <Button.Label>Selesai & baca transaksi</Button.Label>
           </Button>
         ) : phase === 'error' ? (
           <Button size="lg" variant="outline" onPress={onCancel}>

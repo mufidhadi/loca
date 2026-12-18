@@ -2,7 +2,8 @@ import React, {useState} from 'react';
 import {View, ScrollView} from 'react-native';
 import Animated, {FadeInDown} from 'react-native-reanimated';
 import {Button, Chip, Input, Label, TextField, Typography} from 'heroui-native';
-import {C, CATEGORY_PALETTE, EMOJI_PALETTE} from '../theme';
+import {C, CATEGORY_PALETTE} from '../theme';
+import {CATEGORY_ICON_KEYS, CategoryIcon} from '../icons';
 import {useStore} from '../store';
 import {Category} from '../types';
 
@@ -18,7 +19,7 @@ export default function CategoryEdit({
   const {cats, addCat, updateCat, deleteCat} = useStore();
   const editing = !!cat;
   const [name, setName] = useState(cat?.name ?? '');
-  const [icon, setIcon] = useState(cat?.icon ?? '📦');
+  const [icon, setIcon] = useState(cat?.icon ?? 'package');
   const [color, setColor] = useState(cat?.color ?? CATEGORY_PALETTE[0]);
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState(false);
@@ -60,7 +61,7 @@ export default function CategoryEdit({
 
       <View style={{alignItems: 'center', marginTop: 18}}>
         <View style={{width: 84, height: 84, borderRadius: 28, backgroundColor: color + '26', borderWidth: 2, borderColor: color, alignItems: 'center', justifyContent: 'center'}}>
-          <Typography type="h1">{icon}</Typography>
+          <CategoryIcon name={icon} size={38} color={color} />
         </View>
       </View>
 
@@ -73,11 +74,14 @@ export default function CategoryEdit({
         <View style={{gap: 8}}>
           <Typography type="body-sm" style={{color: C.text}}>Ikon</Typography>
           <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>
-            {EMOJI_PALETTE.map(e => (
-              <Chip key={e} size="lg" variant={icon === e ? 'primary' : 'secondary'} onPress={() => setIcon(e)}>
-                <Chip.Label>{e}</Chip.Label>
-              </Chip>
-            ))}
+            {CATEGORY_ICON_KEYS.map(k => {
+              const selected = icon === k;
+              return (
+                <Chip key={k} size="lg" variant={selected ? 'primary' : 'secondary'} onPress={() => setIcon(k)}>
+                  <CategoryIcon name={k} size={18} color={selected ? C.accent : C.muted} />
+                </Chip>
+              );
+            })}
           </View>
         </View>
 

@@ -2,7 +2,9 @@ import React, {useMemo} from 'react';
 import {View, ScrollView, Pressable} from 'react-native';
 import Animated, {FadeInDown, LinearTransition, useSharedValue, useAnimatedStyle, withTiming, Easing} from 'react-native-reanimated';
 import {Button, Card, Chip, Typography} from 'heroui-native';
+import {ArrowDownLeft, ArrowUpRight} from 'lucide-react-native';
 import {C} from '../theme';
+import {CategoryIcon} from '../icons';
 import {useStore} from '../store';
 import {computeDashboard} from '../finance';
 import {formatCompact, formatIDR, relativeDay, sourceLabel, sourceTone} from '../format';
@@ -25,7 +27,7 @@ export default function Dashboard({onSeeAll, onOpenTx}: {onSeeAll: () => void; o
       </Animated.View>
 
       {/* Health score */}
-      <Animated.View entering={FadeInDown.delay(60).duration(420)} layout={LinearTransition.springify()}>
+      <Animated.View entering={FadeInDown.delay(60).duration(420)} layout={LinearTransition.springify().damping(28).stiffness(240)}>
         <Card>
           <Card.Body className="gap-3">
             <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}}>
@@ -63,16 +65,22 @@ export default function Dashboard({onSeeAll, onOpenTx}: {onSeeAll: () => void; o
 
       {/* Income / Expense */}
       <View style={{flexDirection: 'row', gap: 12, marginTop: 12}}>
-        <Animated.View entering={FadeInDown.delay(120).duration(420)} style={{flex: 1}} layout={LinearTransition.springify()}>
+        <Animated.View entering={FadeInDown.delay(120).duration(420)} style={{flex: 1}} layout={LinearTransition.springify().damping(28).stiffness(240)}>
           <View style={{backgroundColor: C.surface, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: C.border, gap: 4}}>
-            <Typography type="body-xs" style={{color: C.muted}}>Pemasukan</Typography>
+            <View style={{flexDirection: 'row', alignItems: 'center', gap: 5}}>
+              <ArrowDownLeft size={13} color={C.success} />
+              <Typography type="body-xs" style={{color: C.muted}}>Pemasukan</Typography>
+            </View>
             <Typography type="h5" style={{color: C.success}}>{formatCompact(d.income)}</Typography>
             <Typography type="body-xs" style={{color: C.dim}}>{formatIDR(d.income)}</Typography>
           </View>
         </Animated.View>
-        <Animated.View entering={FadeInDown.delay(160).duration(420)} style={{flex: 1}} layout={LinearTransition.springify()}>
+        <Animated.View entering={FadeInDown.delay(160).duration(420)} style={{flex: 1}} layout={LinearTransition.springify().damping(28).stiffness(240)}>
           <View style={{backgroundColor: C.surface, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: C.border, gap: 4}}>
-            <Typography type="body-xs" style={{color: C.muted}}>Pengeluaran</Typography>
+            <View style={{flexDirection: 'row', alignItems: 'center', gap: 5}}>
+              <ArrowUpRight size={13} color={C.danger} />
+              <Typography type="body-xs" style={{color: C.muted}}>Pengeluaran</Typography>
+            </View>
             <Typography type="h5" style={{color: C.danger}}>{formatCompact(d.expense)}</Typography>
             <Typography type="body-xs" style={{color: C.dim}}>{formatIDR(d.expense)}</Typography>
           </View>
@@ -114,7 +122,7 @@ export default function Dashboard({onSeeAll, onOpenTx}: {onSeeAll: () => void; o
             {d.slices.slice(0, 5).map(s => (
               <View key={s.name} style={{flexDirection: 'row', alignItems: 'center', gap: 12}}>
                 <View style={{width: 38, height: 38, borderRadius: 13, backgroundColor: s.color + '26', alignItems: 'center', justifyContent: 'center'}}>
-                  <Typography type="body">{s.icon}</Typography>
+                  <CategoryIcon name={s.icon} size={20} color={s.color} />
                 </View>
                 <View style={{flex: 1, gap: 4}}>
                   <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>
@@ -140,7 +148,7 @@ export default function Dashboard({onSeeAll, onOpenTx}: {onSeeAll: () => void; o
       ) : (
         <View style={{gap: 10}}>
           {recent.map(tx => (
-            <Animated.View key={tx.id} entering={FadeInDown.duration(300)} layout={LinearTransition.springify()}>
+            <Animated.View key={tx.id} entering={FadeInDown.duration(300)} layout={LinearTransition.springify().damping(28).stiffness(240)}>
               <TxRow tx={tx} onPress={() => onOpenTx(tx)} />
             </Animated.View>
           ))}
@@ -157,7 +165,7 @@ export function TxRow({tx, onPress}: {tx: Tx; onPress: () => void}) {
     <PressableRow onPress={onPress}>
       <View style={{flexDirection: 'row', alignItems: 'center', gap: 12}}>
         <View style={{width: 44, height: 44, borderRadius: 15, backgroundColor: tx.categoryColor + '26', alignItems: 'center', justifyContent: 'center'}}>
-          <Typography type="body">{tx.categoryIcon}</Typography>
+          <CategoryIcon name={tx.categoryIcon} size={22} color={tx.categoryColor} />
         </View>
         <View style={{flex: 1, gap: 2}}>
           <Typography type="body" style={{color: C.text, fontWeight: '600'}} numberOfLines={1}>

@@ -344,7 +344,7 @@ class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJava
         val o = JSONObject(json)
         val name = o.optString("name").trim()
         if (name.isEmpty()) throw IllegalArgumentException("nama kategori wajib diisi")
-        LocaDb.get(ctx()).addCategory(name, o.optString("icon", "📦"), o.optString("color", "#6B7280")).toDouble()
+        LocaDb.get(ctx()).addCategory(name, o.optString("icon", "package"), o.optString("color", "#6B7280")).toDouble()
     }
 
     @ReactMethod
@@ -352,7 +352,7 @@ class LocaModule(private val rc: ReactApplicationContext) : ReactContextBaseJava
         val o = JSONObject(json)
         val name = o.optString("name").trim()
         if (name.isEmpty()) throw IllegalArgumentException("nama kategori wajib diisi")
-        LocaDb.get(ctx()).updateCategory(id.toLong(), name, o.optString("icon", "📦"), o.optString("color", "#6B7280"))
+        LocaDb.get(ctx()).updateCategory(id.toLong(), name, o.optString("icon", "package"), o.optString("color", "#6B7280"))
     }
 
     @ReactMethod

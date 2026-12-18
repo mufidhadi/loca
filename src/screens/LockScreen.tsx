@@ -10,6 +10,7 @@ import Animated, {
   FadeInDown,
 } from 'react-native-reanimated';
 import {Typography} from 'heroui-native';
+import {Delete, FingerprintPattern, Wallet} from 'lucide-react-native';
 import {C} from '../theme';
 import {Loca} from '../native';
 import {useStore} from '../store';
@@ -97,7 +98,7 @@ export default function LockScreen({onUnlocked}: {onUnlocked: () => void}) {
     <View className="flex-1 bg-background items-center justify-between px-6 pt-24 pb-10">
       <Animated.View entering={FadeInDown.duration(450)} style={{alignItems: 'center', gap: 8}}>
         <View style={{width: 64, height: 64, borderRadius: 20, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center'}}>
-          <Typography type="h2" style={{color: '#fff'}}>l</Typography>
+          <Wallet size={30} color="#fff" strokeWidth={2.2} />
         </View>
         <Typography type="h2" style={{color: C.text, marginTop: 8}}>Selamat datang kembali</Typography>
         <Typography type="body-sm" style={{color: C.muted}}>Masukkan PIN untuk membuka loca</Typography>
@@ -117,7 +118,7 @@ export default function LockScreen({onUnlocked}: {onUnlocked: () => void}) {
                   backgroundColor: filled ? C.accent : 'transparent',
                   borderWidth: 2,
                   borderColor: filled ? C.accent : C.border,
-                  transform: [{scale: filled ? 1.1 : 1}],
+                  transform: [{scale: filled ? 1.025 : 1}],
                 }}
               />
             );
@@ -140,13 +141,13 @@ export default function LockScreen({onUnlocked}: {onUnlocked: () => void}) {
             {KEYS.slice(row * 3, row * 3 + 3).map(key => {
               if (key === 'bio') {
                 return bioOn && bioOk ? (
-                  <KeyButton key={key} label="☺" onPress={() => press('bio')} muted />
+                  <KeyButton key={key} node={<FingerprintPattern size={25} color={C.muted} />} onPress={() => press('bio')} muted />
                 ) : (
                   <View key={key} style={{width: 76, height: 64}} />
                 );
               }
               if (key === 'del') {
-                return <KeyButton key={key} label="⌫" onPress={() => press('del')} muted />;
+                return <KeyButton key={key} node={<Delete size={22} color={C.muted} />} onPress={() => press('del')} muted />;
               }
               return <KeyButton key={key} label={key} onPress={() => press(key)} />;
             })}
@@ -154,7 +155,7 @@ export default function LockScreen({onUnlocked}: {onUnlocked: () => void}) {
         ))}
         {bioOn && bioOk ? (
           <Typography type="body-xs" style={{color: C.muted, textAlign: 'center', marginTop: 2}}>
-            Ketuk ikon ☺ untuk membuka dengan biometrik
+            Ketuk ikon sidik jari untuk membuka dengan biometrik
           </Typography>
         ) : null}
       </View>
@@ -162,17 +163,17 @@ export default function LockScreen({onUnlocked}: {onUnlocked: () => void}) {
   );
 }
 
-function KeyButton({label, onPress, muted}: {label: string; onPress: () => void; muted?: boolean}) {
+function KeyButton({label, onPress, muted, node}: {label?: string; onPress: () => void; muted?: boolean; node?: React.ReactNode}) {
   const scale = useSharedValue(1);
   const style = useAnimatedStyle(() => ({transform: [{scale: scale.value}]}));
   return (
     <Animated.View style={style}>
       <Pressable
         onPressIn={() => {
-          scale.value = withSpring(0.9, {damping: 18, stiffness: 300});
+          scale.value = withSpring(0.975, {damping: 25, stiffness: 300});
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, {damping: 14, stiffness: 250});
+          scale.value = withSpring(1, {damping: 26, stiffness: 250});
         }}
         onPress={onPress}
         style={{
@@ -185,7 +186,7 @@ function KeyButton({label, onPress, muted}: {label: string; onPress: () => void;
           borderWidth: muted ? 0 : 1,
           borderColor: C.border,
         }}>
-        <Typography type="h3" style={{color: muted ? C.muted : C.text}}>{label}</Typography>
+        {node ?? <Typography type="h3" style={{color: muted ? C.muted : C.text}}>{label}</Typography>}
       </Pressable>
     </Animated.View>
   );

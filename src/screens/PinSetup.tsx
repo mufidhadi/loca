@@ -2,6 +2,7 @@ import React, {useCallback, useState} from 'react';
 import {View, Pressable, Vibration} from 'react-native';
 import Animated, {useSharedValue, useAnimatedStyle, withSpring, FadeInDown, FadeIn} from 'react-native-reanimated';
 import {Button, Typography} from 'heroui-native';
+import {Delete} from 'lucide-react-native';
 import {C} from '../theme';
 import {useStore} from '../store';
 
@@ -127,7 +128,13 @@ export default function PinSetup({
               key === '' ? (
                 <View key={idx} style={{width: 76, height: 64}} />
               ) : (
-                <PinKey key={idx} label={key === 'del' ? '⌫' : key} muted={key === 'del'} onPress={() => press(key)} />
+                <PinKey
+                  key={idx}
+                  label={key}
+                  node={key === 'del' ? <Delete size={22} color={C.muted} /> : undefined}
+                  muted={key === 'del'}
+                  onPress={() => press(key)}
+                />
               ),
             )}
           </View>
@@ -137,24 +144,24 @@ export default function PinSetup({
   );
 }
 
-function PinKey({label, onPress, muted}: {label: string; onPress: () => void; muted?: boolean}) {
+function PinKey({label, onPress, muted, node}: {label?: string; onPress: () => void; muted?: boolean; node?: React.ReactNode}) {
   const scale = useSharedValue(1);
   const style = useAnimatedStyle(() => ({transform: [{scale: scale.value}]}));
   return (
     <Animated.View style={style}>
       <Pressable
         onPressIn={() => {
-          scale.value = withSpring(0.9, {damping: 18, stiffness: 300});
+          scale.value = withSpring(0.975, {damping: 25, stiffness: 300});
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, {damping: 14, stiffness: 250});
+          scale.value = withSpring(1, {damping: 26, stiffness: 250});
         }}
         onPress={onPress}
         style={{
           width: 76, height: 64, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
           backgroundColor: muted ? 'transparent' : C.surface, borderWidth: muted ? 0 : 1, borderColor: C.border,
         }}>
-        <Typography type="h3" style={{color: muted ? C.muted : C.text}}>{label}</Typography>
+        {node ?? <Typography type="h3" style={{color: muted ? C.muted : C.text}}>{label}</Typography>}
       </Pressable>
     </Animated.View>
   );

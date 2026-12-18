@@ -2,6 +2,8 @@ import React, {useMemo, useState} from 'react';
 import {View, ScrollView} from 'react-native';
 import Animated, {FadeInDown} from 'react-native-reanimated';
 import {Button, Typography} from 'heroui-native';
+import {ChevronLeft, SquarePen, Trash2} from 'lucide-react-native';
+import {CategoryIcon} from '../icons';
 import {C} from '../theme';
 import {useStore} from '../store';
 import {formatDate, formatIDR, sourceLabel} from '../format';
@@ -49,16 +51,18 @@ export default function Detail({
     <ScrollView className="flex-1 bg-background" contentContainerStyle={{paddingHorizontal: 20, paddingTop: 12, paddingBottom: 60}} showsVerticalScrollIndicator={false}>
       <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}}>
         <Button size="sm" variant="ghost" onPress={onBack}>
-          <Button.Label>← Kembali</Button.Label>
+          <ChevronLeft size={16} color={C.text} />
+          <Button.Label>Kembali</Button.Label>
         </Button>
         <Button size="sm" variant="ghost" onPress={() => onEdit(tx)}>
+          <SquarePen size={15} color={C.text} />
           <Button.Label>Edit</Button.Label>
         </Button>
       </View>
 
       <Animated.View entering={FadeInDown.duration(360)} style={{alignItems: 'center', marginTop: 18, gap: 8}}>
         <View style={{width: 72, height: 72, borderRadius: 24, backgroundColor: tx.categoryColor + '26', alignItems: 'center', justifyContent: 'center'}}>
-          <Typography type="h1">{tx.categoryIcon}</Typography>
+          <CategoryIcon name={tx.categoryIcon} size={34} color={tx.categoryColor} />
         </View>
         <Typography type="h1" style={{color: tx.kind === 'income' ? C.success : C.text}}>
           {tx.kind === 'income' ? '+' : '-'}{formatIDR(tx.amount)}
@@ -73,7 +77,7 @@ export default function Detail({
       <Animated.View entering={FadeInDown.delay(90).duration(380)} style={{marginTop: 22, backgroundColor: C.surface, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: C.border, gap: 14}}>
         <Row label="Jenis" value={tx.kind === 'income' ? 'Pemasukan' : 'Pengeluaran'} />
         <Row label="Tanggal" value={formatDate(tx.date)} />
-        <Row label="Kategori" value={`${tx.categoryIcon} ${tx.categoryName}`} />
+        <Row label="Kategori" value={tx.categoryName} />
         <Row label="Merchant" value={tx.merchant || '—'} />
         <Row label="Catatan" value={tx.note || '—'} />
         <Row label="Sumber" value={sourceLabel(tx.source)} />
@@ -107,6 +111,7 @@ export default function Detail({
           </View>
         ) : (
           <Button variant="danger-soft" onPress={() => setConfirm(true)}>
+            <Trash2 size={16} color={C.danger} />
             <Button.Label>Hapus transaksi</Button.Label>
           </Button>
         )}

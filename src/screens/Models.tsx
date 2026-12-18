@@ -2,10 +2,17 @@ import React, {useState} from 'react';
 import {View, ScrollView} from 'react-native';
 import Animated, {FadeInDown, LinearTransition} from 'react-native-reanimated';
 import {Button, Typography} from 'heroui-native';
+import {AudioLines, Brain, Check, ChevronLeft, Eye} from 'lucide-react-native';
 import {C} from '../theme';
 import {useStore} from '../store';
 import {formatBytes} from '../format';
 import {Bar} from '../ui';
+
+const MODEL_ICONS: Record<string, React.ComponentType<{size?: number; color?: string; strokeWidth?: number}>> = {
+  needle: Brain,
+  mirage: Eye,
+  whistle: AudioLines,
+};
 
 export default function Models({onBack, onDone}: {onBack?: () => void; onDone?: () => void}) {
   const {models, progress, downloadModel, deleteModel} = useStore();
@@ -31,7 +38,8 @@ export default function Models({onBack, onDone}: {onBack?: () => void; onDone?: 
       <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 6}}>
         {onBack ? (
           <Button size="sm" variant="ghost" onPress={onBack}>
-            <Button.Label>← Kembali</Button.Label>
+            <ChevronLeft size={16} color={C.text} />
+            <Button.Label>Kembali</Button.Label>
           </Button>
         ) : null}
       </View>
@@ -45,19 +53,25 @@ export default function Models({onBack, onDone}: {onBack?: () => void; onDone?: 
           const p = progress[m.id];
           const downloading = typeof p === 'number' && !m.downloaded;
           return (
-            <Animated.View key={m.id} entering={FadeInDown.delay(i * 70).duration(380)} layout={LinearTransition.springify()}>
+            <Animated.View key={m.id} entering={FadeInDown.delay(i * 70).duration(380)} layout={LinearTransition.springify().damping(28).stiffness(240)}>
               <View style={{backgroundColor: C.surface, borderRadius: 22, padding: 16, borderWidth: 1, borderColor: C.border, gap: 10}}>
                 <View style={{flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'}}>
                   <View style={{flexDirection: 'row', alignItems: 'center', gap: 10}}>
-                    <Typography type="h4">{m.id === 'needle' ? '🧠' : m.id === 'mirage' ? '👁️' : '🎙️'}</Typography>
+                    <View style={{width: 42, height: 42, borderRadius: 14, backgroundColor: C.accentSoft, alignItems: 'center', justifyContent: 'center'}}>
+                      {(() => {
+                        const Icon = MODEL_ICONS[m.id] ?? Brain;
+                        return <Icon size={22} color={C.accent} strokeWidth={2.1} />;
+                      })()}
+                    </View>
                     <View>
                       <Typography type="body" style={{color: C.text, fontWeight: '700'}}>{m.name}</Typography>
                       <Typography type="body-xs" style={{color: C.muted}}>{formatBytes(m.sizeBytes)}</Typography>
                     </View>
                   </View>
                   {m.downloaded ? (
-                    <View style={{backgroundColor: C.successSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999}}>
-                      <Typography type="body-xs" style={{color: C.success, fontWeight: '700'}}>Siap ✓</Typography>
+                    <View style={{backgroundColor: C.successSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: 4}}>
+                      <Check size={12} color={C.success} strokeWidth={3} />
+                      <Typography type="body-xs" style={{color: C.success, fontWeight: '700'}}>Siap</Typography>
                     </View>
                   ) : (
                     <View style={{backgroundColor: 'rgba(255,255,255,0.06)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999}}>

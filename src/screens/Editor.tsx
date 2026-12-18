@@ -3,6 +3,7 @@ import {View, ScrollView} from 'react-native';
 import Animated, {FadeInDown, LinearTransition} from 'react-native-reanimated';
 import {Button, Chip, Input, Label, TextField, Typography} from 'heroui-native';
 import {C} from '../theme';
+import {CategoryIcon} from '../icons';
 import {useStore} from '../store';
 import {Tx} from '../types';
 import {formatIDR, parseAmountInput, todayISO} from '../format';
@@ -126,9 +127,12 @@ export default function Editor({
           <Typography type="body-sm" style={{color: C.text}}>Kategori</Typography>
           <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8}}>
             {cats.map(c => (
-              <Animated.View key={c.id} layout={LinearTransition.springify()}>
+              <Animated.View key={c.id} layout={LinearTransition.springify().damping(28).stiffness(240)}>
                 <Chip size="sm" variant={categoryName === c.name ? 'primary' : 'secondary'} onPress={() => setCategoryName(c.name)}>
-                  <Chip.Label>{c.icon} {c.name}</Chip.Label>
+                  <View style={{flexDirection: 'row', alignItems: 'center', gap: 6}}>
+                    <CategoryIcon name={c.icon} size={14} color={categoryName === c.name ? '#fff' : C.muted} />
+                    <Chip.Label>{c.name}</Chip.Label>
+                  </View>
                 </Chip>
               </Animated.View>
             ))}

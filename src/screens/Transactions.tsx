@@ -2,6 +2,7 @@ import React, {useMemo, useState} from 'react';
 import {View, SectionList} from 'react-native';
 import Animated, {FadeInDown} from 'react-native-reanimated';
 import {Chip, Input, Label, TextField, Typography} from 'heroui-native';
+import {ReceiptText} from 'lucide-react-native';
 import {C} from '../theme';
 import {useStore} from '../store';
 import {relativeDay} from '../format';
@@ -93,7 +94,7 @@ export default function Transactions({onOpenTx}: {onOpenTx: (tx: Tx) => void}) {
         )}
         ListEmptyComponent={
           <EmptyState
-            icon="🧾"
+            icon={<ReceiptText size={42} color={C.muted} strokeWidth={1.8} />}
             title="Belum ada transaksi"
             subtitle="Catat manual lewat tombol +, atau bagikan screenshot/foto struk ke loca."
           />

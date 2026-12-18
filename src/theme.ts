@@ -24,4 +24,3 @@ export const CATEGORY_PALETTE = [
   '#10B981', '#06B6D4', '#22C55E', '#F43F5E', '#A78BFA', '#6B7280',
 ];
 
-export const EMOJI_PALETTE = ['🍜', '🚌', '🛍️', '🧾', '🎮', '💊', '📚', '💼', '📦', '☕', '⛽', '🏠', '🎁', '📱', '✈️', '💡'];

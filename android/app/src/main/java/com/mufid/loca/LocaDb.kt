@@ -12,7 +12,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Local-only SQLite database for Loca (transactions, categories, notification log). */
-class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db", null, 1) {
+class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db", null, 2) {
 
     companion object {
         const val DEFAULT_CATEGORY = "Lainnya"
@@ -71,20 +71,34 @@ class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db",
         seedCategories(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            // v1 stored emoji icons; v2 stores Lucide icon keys (kebab-case names).
+            val icons = mapOf(
+                "Makanan" to "utensils", "Transportasi" to "bus", "Belanja" to "shopping-bag",
+                "Tagihan" to "receipt", "Hiburan" to "gamepad-2", "Kesehatan" to "pill",
+                "Pendidikan" to "book-open", "Gaji" to "briefcase", "Lainnya" to "package",
+            )
+            for ((name, icon) in icons) {
+                val cv = ContentValues()
+                cv.put("icon", icon)
+                db.update("categories", cv, "name = ?", arrayOf(name))
+            }
+        }
+    }
 
     private fun seedCategories(db: SQLiteDatabase) {
         val now = System.currentTimeMillis()
         val seeds = listOf(
-            Triple("Makanan", "🍜", "#F97316"),
-            Triple("Transportasi", "🚌", "#3B82F6"),
-            Triple("Belanja", "🛍️", "#EC4899"),
-            Triple("Tagihan", "🧾", "#EAB308"),
-            Triple("Hiburan", "🎮", "#8B5CF6"),
-            Triple("Kesehatan", "💊", "#10B981"),
-            Triple("Pendidikan", "📚", "#06B6D4"),
-            Triple("Gaji", "💼", "#22C55E"),
-            Triple("Lainnya", "📦", "#6B7280"),
+            Triple("Makanan", "utensils", "#F97316"),
+            Triple("Transportasi", "bus", "#3B82F6"),
+            Triple("Belanja", "shopping-bag", "#EC4899"),
+            Triple("Tagihan", "receipt", "#EAB308"),
+            Triple("Hiburan", "gamepad-2", "#8B5CF6"),
+            Triple("Kesehatan", "pill", "#10B981"),
+            Triple("Pendidikan", "book-open", "#06B6D4"),
+            Triple("Gaji", "briefcase", "#22C55E"),
+            Triple("Lainnya", "package", "#6B7280"),
         )
         for ((name, icon, color) in seeds) {
             val cv = ContentValues()
@@ -174,7 +188,7 @@ class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db",
         .put("createdAt", c.getLong(9))
         .put("updatedAt", c.getLong(10))
         .put("categoryName", if (c.isNull(11)) DEFAULT_CATEGORY else c.getString(11))
-        .put("categoryIcon", if (c.isNull(12)) "📦" else c.getString(12))
+        .put("categoryIcon", if (c.isNull(12)) "package" else c.getString(12))
         .put("categoryColor", if (c.isNull(13)) "#6B7280" else c.getString(13))
 
     private val TX_SELECT =

@@ -12,6 +12,7 @@ import Animated, {
   cancelAnimation,
 } from 'react-native-reanimated';
 import Svg, {Circle} from 'react-native-svg';
+import {Mic} from 'lucide-react-native';
 import {Typography, Button} from 'heroui-native';
 import {C} from './theme';
 
@@ -23,7 +24,7 @@ export function Press({
   onPress,
   disabled,
   style,
-  scaleTo = 0.95,
+  scaleTo = 0.9875,
   className,
 }: {
   children: React.ReactNode;
@@ -41,10 +42,10 @@ export function Press({
         className={className}
         disabled={disabled}
         onPressIn={() => {
-          scale.value = withSpring(scaleTo, {damping: 18, stiffness: 320});
+          scale.value = withSpring(scaleTo, {damping: 25, stiffness: 300});
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, {damping: 14, stiffness: 260});
+          scale.value = withSpring(1, {damping: 26, stiffness: 260});
         }}
         onPress={onPress}>
         {children}
@@ -117,7 +118,7 @@ export function Bar({value, color = C.accent, height = 6, track = 'rgba(255,255,
 }
 
 /** Pulsing rings used while recording voice. */
-export function Pulse({active, color = C.accent, size = 96}: {active: boolean; color?: string; size?: number}) {
+export function Pulse({active, color = C.accent, size = 96, icon}: {active: boolean; color?: string; size?: number; icon?: React.ReactNode}) {
   const p = useSharedValue(0);
   useEffect(() => {
     if (active) {
@@ -129,7 +130,7 @@ export function Pulse({active, color = C.accent, size = 96}: {active: boolean; c
   }, [active]);
   const ring = useAnimatedStyle(() => ({
     opacity: 1 - p.value,
-    transform: [{scale: 1 + p.value * 0.9}],
+    transform: [{scale: 1 + p.value * 0.225}],
   }));
   return (
     <View style={{width: size, height: size, alignItems: 'center', justifyContent: 'center'}}>
@@ -140,7 +141,7 @@ export function Pulse({active, color = C.accent, size = 96}: {active: boolean; c
         </>
       )}
       <View style={{width: size * 0.62, height: size * 0.62, borderRadius: size, backgroundColor: color, alignItems: 'center', justifyContent: 'center'}}>
-        <Typography type="h3" style={{color: '#fff'}}>🎙️</Typography>
+        {icon ?? <Mic size={Math.round(size * 0.28)} color="#fff" strokeWidth={2.2} />}
       </View>
     </View>
   );
@@ -177,10 +178,10 @@ export function SectionHeader({title, action, onAction}: {title: string; action?
   );
 }
 
-export function EmptyState({icon, title, subtitle}: {icon: string; title: string; subtitle: string}) {
+export function EmptyState({icon, title, subtitle}: {icon: React.ReactNode; title: string; subtitle: string}) {
   return (
     <View style={{alignItems: 'center', paddingVertical: 36, gap: 8}}>
-      <Typography type="h2">{icon}</Typography>
+      <View style={{height: 44, alignItems: 'center', justifyContent: 'center'}}>{icon}</View>
       <Typography type="body" style={{color: C.text, fontWeight: '600'}}>{title}</Typography>
       <Typography type="body-sm" style={{color: C.muted, textAlign: 'center', paddingHorizontal: 28}}>{subtitle}</Typography>
     </View>

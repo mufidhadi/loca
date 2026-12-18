@@ -82,7 +82,7 @@ export function computeDashboard(txs: Tx[]): Dashboard {
     if (!catMap[key]) {
       catMap[key] = {
         name: key,
-        icon: t.categoryIcon || '📦',
+        icon: t.categoryIcon || 'package',
         color: t.categoryColor || '#6B7280',
         amount: 0,
         share: 0,

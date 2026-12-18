@@ -2,6 +2,8 @@ import React, {useMemo} from 'react';
 import {View, ScrollView} from 'react-native';
 import Animated, {FadeInDown, LinearTransition} from 'react-native-reanimated';
 import {Button, Typography} from 'heroui-native';
+import {Pencil} from 'lucide-react-native';
+import {CategoryIcon} from '../icons';
 import {C} from '../theme';
 import {useStore} from '../store';
 import {Category} from '../types';
@@ -40,10 +42,10 @@ export default function Categories({onEdit}: {onEdit: (cat?: Category) => void})
         {cats.map((c, i) => {
           const s = stats[c.id] ?? {count: 0, total: 0};
           return (
-            <Animated.View key={c.id} entering={FadeInDown.delay(Math.min(i, 8) * 40).duration(320)} layout={LinearTransition.springify()}>
+            <Animated.View key={c.id} entering={FadeInDown.delay(Math.min(i, 8) * 40).duration(320)} layout={LinearTransition.springify().damping(28).stiffness(240)}>
               <View style={{backgroundColor: C.surface, borderRadius: 20, padding: 14, borderWidth: 1, borderColor: C.border, flexDirection: 'row', alignItems: 'center', gap: 12}}>
                 <View style={{width: 46, height: 46, borderRadius: 15, backgroundColor: c.color + '26', alignItems: 'center', justifyContent: 'center'}}>
-                  <Typography type="h4">{c.icon}</Typography>
+                  <CategoryIcon name={c.icon} size={24} color={c.color} />
                 </View>
                 <View style={{flex: 1, gap: 5}}>
                   <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'}}>
@@ -53,7 +55,7 @@ export default function Categories({onEdit}: {onEdit: (cat?: Category) => void})
                   <Bar value={s.total / maxTotal} color={c.color} height={4} />
                 </View>
                 <Button size="sm" variant="ghost" isIconOnly onPress={() => onEdit(c)}>
-                  <Button.Label>✏️</Button.Label>
+                  <Pencil size={17} color={C.muted} />
                 </Button>
               </View>
             </Animated.View>

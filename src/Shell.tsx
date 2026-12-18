@@ -17,6 +17,7 @@ import Animated, {
   Easing,
 } from 'react-native-reanimated';
 import {Button, Spinner, Typography} from 'heroui-native';
+import {Camera, ChevronRight, House, Image as ImageIcon, Mic, PenLine, Plus, ReceiptText, Settings as SettingsIcon, Tags} from 'lucide-react-native';
 import {C} from './theme';
 import {useStore} from './store';
 import {Loca} from './native';
@@ -47,11 +48,11 @@ type Route =
   | {k: 'voice'}
   | {k: 'onboarding'};
 
-const TABS: {key: TabKey; icon: string; label: string}[] = [
-  {key: 'home', icon: '🏠', label: 'Beranda'},
-  {key: 'tx', icon: '🧾', label: 'Transaksi'},
-  {key: 'cat', icon: '🏷️', label: 'Kategori'},
-  {key: 'set', icon: '⚙️', label: 'Atur'},
+const TABS: {key: TabKey; Icon: React.ComponentType<{size?: number; color?: string; strokeWidth?: number}>; label: string}[] = [
+  {key: 'home', Icon: House, label: 'Beranda'},
+  {key: 'tx', Icon: ReceiptText, label: 'Transaksi'},
+  {key: 'cat', Icon: Tags, label: 'Kategori'},
+  {key: 'set', Icon: SettingsIcon, label: 'Atur'},
 ];
 
 export default function Shell() {
@@ -281,13 +282,13 @@ export default function Shell() {
       {/* Bottom dock + FAB */}
       {route === null ? (
         <>
-          <Animated.View entering={SlideInDown.springify().damping(18)} exiting={SlideOutDown.duration(150)} style={{position: 'absolute', left: 16, right: 16, bottom: 16 + insets.bottom}}>
+          <Animated.View entering={SlideInDown.springify().damping(28)} exiting={SlideOutDown.duration(150)} style={{position: 'absolute', left: 16, right: 16, bottom: 16 + insets.bottom}}>
             <View style={{flexDirection: 'row', backgroundColor: C.surface, borderRadius: 28, borderWidth: 1, borderColor: C.border, paddingVertical: 8, paddingHorizontal: 6, justifyContent: 'space-between'}}>
               {TABS.map(t => {
                 const active = tab === t.key;
                 return (
                   <Pressable key={t.key} onPress={() => setTab(t.key)} style={{flex: 1, alignItems: 'center', paddingVertical: 6, gap: 2}}>
-                    <Typography type="body">{t.icon}</Typography>
+                    <t.Icon size={22} color={active ? C.accent : C.dim} strokeWidth={2} />
                     <Typography type="body-xs" style={{color: active ? C.accent : C.dim, fontWeight: active ? '700' : '500'}}>{t.label}</Typography>
                     {active ? <View style={{width: 14, height: 3, borderRadius: 2, backgroundColor: C.accent, marginTop: 2}} /> : <View style={{height: 3, marginTop: 2}} />}
                   </Pressable>
@@ -303,7 +304,7 @@ export default function Shell() {
       {route !== null ? (
         <Animated.View
           key={route.k}
-          entering={route.k === 'add' ? SlideInDown.springify().damping(18) : FadeIn.duration(200)}
+          entering={route.k === 'add' ? SlideInDown.springify().damping(28) : FadeIn.duration(200)}
           exiting={route.k === 'add' ? SlideOutDown.duration(160) : FadeOut.duration(120)}
           style={{position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.bg, paddingTop: insets.top}}>
           {renderRoute()}
@@ -322,7 +323,7 @@ export default function Shell() {
 
       {/* Toast */}
       {toast ? (
-        <Animated.View entering={SlideInDown.springify().damping(16)} exiting={FadeOut.duration(200)} pointerEvents="none" style={{position: 'absolute', left: 20, right: 20, top: insets.top + 12}}>
+        <Animated.View entering={SlideInDown.springify().damping(28)} exiting={FadeOut.duration(200)} pointerEvents="none" style={{position: 'absolute', left: 20, right: 20, top: insets.top + 12}}>
           <View style={{backgroundColor: C.surface2, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: C.border}}>
             <Typography type="body-sm" style={{color: C.text, textAlign: 'center'}}>{toast}</Typography>
           </View>
@@ -339,20 +340,20 @@ function Fab({onPress, bottom}: {onPress: () => void; bottom: number}) {
     glow.value = withRepeat(withTiming(1, {duration: 1800, easing: Easing.inOut(Easing.ease)}), -1, true);
   }, []);
   const pressStyle = useAnimatedStyle(() => ({transform: [{scale: scale.value}]}));
-  const glowStyle = useAnimatedStyle(() => ({opacity: 0.25 + glow.value * 0.25, transform: [{scale: 1 + glow.value * 0.12}]}));
+  const glowStyle = useAnimatedStyle(() => ({opacity: 0.10 + glow.value * 0.05, transform: [{scale: 1 + glow.value * 0.03}]}));
   return (
-    <Animated.View style={[{position: 'absolute', right: 22, bottom}, pressStyle]} layout={LinearTransition.springify()}>
+    <Animated.View style={[{position: 'absolute', right: 22, bottom}, pressStyle]} layout={LinearTransition.springify().damping(28).stiffness(240)}>
       <Animated.View style={[{position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 28, backgroundColor: C.accent}, glowStyle]} pointerEvents="none" />
       <Pressable
         onPressIn={() => {
-          scale.value = withSpring(0.9, {damping: 16, stiffness: 300});
+          scale.value = withSpring(0.975, {damping: 25, stiffness: 300});
         }}
         onPressOut={() => {
-          scale.value = withSpring(1, {damping: 14, stiffness: 240});
+          scale.value = withSpring(1, {damping: 26, stiffness: 240});
         }}
         onPress={onPress}
         style={{width: 58, height: 58, borderRadius: 29, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center'}}>
-        <Typography type="h2" style={{color: '#fff', marginTop: -2}}>＋</Typography>
+        <Plus size={28} color="#fff" strokeWidth={2.6} />
       </Pressable>
     </Animated.View>
   );
@@ -372,10 +373,10 @@ function AddSheet({
   onVoice: () => void;
 }) {
   const items = [
-    {icon: '✍️', title: 'Manual', sub: 'Isi nominal, merchant, kategori', onPress: onManual, tint: C.accent},
-    {icon: '📷', title: 'Kamera', sub: 'Foto struk → Mirage membaca', onPress: onCamera, tint: C.success},
-    {icon: '🖼️', title: 'Galeri', sub: 'Pilih screenshot / foto struk', onPress: onGallery, tint: C.purple},
-    {icon: '🎙️', title: 'Suara', sub: 'Rekam ucapan → Whistle ID + Needle', onPress: onVoice, tint: C.warning},
+    {Icon: PenLine, title: 'Manual', sub: 'Isi nominal, merchant, kategori', onPress: onManual, tint: C.accent},
+    {Icon: Camera, title: 'Kamera', sub: 'Foto struk → Mirage membaca', onPress: onCamera, tint: C.success},
+    {Icon: ImageIcon, title: 'Galeri', sub: 'Pilih screenshot / foto struk', onPress: onGallery, tint: C.purple},
+    {Icon: Mic, title: 'Suara', sub: 'Rekam ucapan → Whistle ID + Needle', onPress: onVoice, tint: C.warning},
   ];
   return (
     <View style={{flex: 1, backgroundColor: C.bg, paddingHorizontal: 20, paddingTop: 12}}>
@@ -391,7 +392,7 @@ function AddSheet({
 
       <View style={{gap: 12, marginTop: 20}}>
         {items.map((it, i) => (
-          <Animated.View key={it.title} entering={FadeIn.delay(60 + i * 60).duration(300)} layout={LinearTransition.springify()}>
+          <Animated.View key={it.title} entering={FadeIn.delay(60 + i * 60).duration(300)} layout={LinearTransition.springify().damping(28).stiffness(240)}>
             <Pressable
               onPress={it.onPress}
               style={({pressed}) => ({
@@ -400,13 +401,13 @@ function AddSheet({
                 flexDirection: 'row', alignItems: 'center', gap: 14,
               })}>
               <View style={{width: 52, height: 52, borderRadius: 18, backgroundColor: it.tint + '22', alignItems: 'center', justifyContent: 'center'}}>
-                <Typography type="h3">{it.icon}</Typography>
+                <it.Icon size={24} color={it.tint} strokeWidth={2.1} />
               </View>
               <View style={{flex: 1}}>
                 <Typography type="body" style={{color: C.text, fontWeight: '700'}}>{it.title}</Typography>
                 <Typography type="body-xs" style={{color: C.muted}}>{it.sub}</Typography>
               </View>
-              <Typography type="body" style={{color: C.dim}}>›</Typography>
+              <ChevronRight size={18} color={C.dim} />
             </Pressable>
           </Animated.View>
         ))}
