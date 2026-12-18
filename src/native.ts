@@ -1,0 +1,70 @@
+import {NativeModules, PermissionsAndroid, Platform} from 'react-native';
+
+const N = NativeModules.Loca;
+
+export const Loca = {
+  // models
+  modelStatus: (): Promise<string> => N.modelStatus(),
+  downloadModel: (id: string): Promise<string> => N.downloadModel(id),
+  deleteModel: (id: string): Promise<boolean> => N.deleteModel(id),
+
+  // cactus
+  needleExtract: (text: string): Promise<string> => N.needleExtract(text),
+  mirageAnalyze: (path: string, options = '', language = 'id'): Promise<string> =>
+    N.mirageAnalyze(path, options, language),
+  transcribeWav: (path: string, language = 'id'): Promise<string> => N.transcribeWav(path, language),
+  normalizeNeedle: (raw: string): Promise<string> => N.normalizeNeedle(raw),
+  normalizeMirage: (raw: string): Promise<string> => N.normalizeMirage(raw),
+  normalizeWhistle: (raw: string): Promise<string> => N.normalizeWhistle(raw),
+
+  // voice
+  startVoiceCapture: (): Promise<boolean> => N.startVoiceCapture(),
+  stopVoiceCapture: (): Promise<string> => N.stopVoiceCapture(),
+
+  // db
+  listTransactions: (): Promise<string> => N.listTransactions(),
+  getTransaction: (id: number): Promise<string> => N.getTransaction(id),
+  addTransaction: (json: string): Promise<number> => N.addTransaction(json),
+  updateTransaction: (id: number, json: string): Promise<boolean> => N.updateTransaction(id, json),
+  deleteTransaction: (id: number): Promise<boolean> => N.deleteTransaction(id),
+  listCategories: (): Promise<string> => N.listCategories(),
+  addCategory: (json: string): Promise<number> => N.addCategory(json),
+  updateCategory: (id: number, json: string): Promise<boolean> => N.updateCategory(id, json),
+  deleteCategory: (id: number): Promise<boolean> => N.deleteCategory(id),
+
+  // media
+  takePhoto: (): Promise<string> => N.takePhoto(),
+  pickImage: (): Promise<string> => N.pickImage(),
+  getPendingShare: (): Promise<string | null> => N.getPendingShare(),
+
+  // notifications
+  notificationAccessGranted: (): Promise<boolean> => N.notificationAccessGranted(),
+  openNotificationSettings: (): Promise<boolean> => N.openNotificationSettings(),
+  simulateNotification: (title: string, text: string): Promise<string> =>
+    N.simulateNotification(title, text),
+  getPendingNotifications: (): Promise<string> => N.getPendingNotifications(),
+
+  // security
+  hasPin: (): Promise<boolean> => N.hasPin(),
+  setPin: (pin: string): Promise<boolean> => N.setPin(pin),
+  verifyPin: (pin: string): Promise<boolean> => N.verifyPin(pin),
+  clearPin: (): Promise<boolean> => N.clearPin(),
+  isBiometricEnabled: (): Promise<boolean> => N.isBiometricEnabled(),
+  setBiometricEnabled: (enabled: boolean): Promise<boolean> => N.setBiometricEnabled(enabled),
+  biometricAvailable: (): Promise<boolean> => N.biometricAvailable(),
+  authenticateBiometric: (): Promise<boolean> => N.authenticateBiometric(),
+};
+
+export async function ensureMicPermission(): Promise<boolean> {
+  if (Platform.OS !== 'android') return true;
+  const perm = PermissionsAndroid.PERMISSIONS.RECORD_AUDIO;
+  const already = await PermissionsAndroid.check(perm);
+  if (already) return true;
+  const res = await PermissionsAndroid.request(perm, {
+    title: 'Izin mikrofon',
+    message: 'Loca membutuhkan mikrofon untuk mencatat transaksi dengan suara. Audio diproses 100% di perangkat.',
+    buttonPositive: 'Izinkan',
+    buttonNegative: 'Batal',
+  });
+  return res === PermissionsAndroid.RESULTS.GRANTED;
+}

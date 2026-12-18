@@ -1,0 +1,12 @@
+node_modules/
+yarn-install.log
+android/.gradle/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/local.properties
+*.apk
+*.aab
+*.iml
+.idea/
+.DS_Store

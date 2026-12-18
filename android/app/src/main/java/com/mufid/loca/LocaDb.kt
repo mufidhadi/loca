@@ -1,0 +1,274 @@
+package com.mufid.loca
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Local-only SQLite database for Loca (transactions, categories, notification log). */
+class LocaDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "loca.db", null, 1) {
+
+    companion object {
+        const val DEFAULT_CATEGORY = "Lainnya"
+        val CATEGORY_NAMES = listOf(
+            "Makanan", "Transportasi", "Belanja", "Tagihan", "Hiburan",
+            "Kesehatan", "Pendidikan", "Gaji", "Lainnya",
+        )
+
+        fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+        @Volatile
+        private var instance: LocaDb? = null
+
+        fun get(ctx: Context): LocaDb = instance ?: synchronized(this) {
+            instance ?: LocaDb(ctx.applicationContext).also { instance = it }
+        }
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                icon TEXT NOT NULL DEFAULT '📦',
+                color TEXT NOT NULL DEFAULT '#6B7280',
+                created_at INTEGER NOT NULL
+            )""",
+        )
+        db.execSQL(
+            """CREATE TABLE transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                amount REAL NOT NULL,
+                kind TEXT NOT NULL,
+                category_id INTEGER,
+                merchant TEXT NOT NULL DEFAULT '',
+                note TEXT NOT NULL DEFAULT '',
+                date TEXT NOT NULL,
+                source TEXT NOT NULL DEFAULT 'manual',
+                raw_json TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )""",
+        )
+        db.execSQL(
+            """CREATE TABLE notification_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                package_name TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL,
+                received_at INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                transaction_id INTEGER,
+                raw_json TEXT NOT NULL DEFAULT ''
+            )""",
+        )
+        seedCategories(db)
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+
+    private fun seedCategories(db: SQLiteDatabase) {
+        val now = System.currentTimeMillis()
+        val seeds = listOf(
+            Triple("Makanan", "🍜", "#F97316"),
+            Triple("Transportasi", "🚌", "#3B82F6"),
+            Triple("Belanja", "🛍️", "#EC4899"),
+            Triple("Tagihan", "🧾", "#EAB308"),
+            Triple("Hiburan", "🎮", "#8B5CF6"),
+            Triple("Kesehatan", "💊", "#10B981"),
+            Triple("Pendidikan", "📚", "#06B6D4"),
+            Triple("Gaji", "💼", "#22C55E"),
+            Triple("Lainnya", "📦", "#6B7280"),
+        )
+        for ((name, icon, color) in seeds) {
+            val cv = ContentValues()
+            cv.put("name", name)
+            cv.put("icon", icon)
+            cv.put("color", color)
+            cv.put("created_at", now)
+            db.insert("categories", null, cv)
+        }
+    }
+
+    // ---------------- categories ----------------
+
+    @Synchronized
+    fun listCategories(): JSONArray {
+        val arr = JSONArray()
+        readableDatabase.rawQuery("SELECT id, name, icon, color FROM categories ORDER BY id ASC", null).use { c ->
+            while (c.moveToNext()) {
+                arr.put(
+                    JSONObject()
+                        .put("id", c.getLong(0))
+                        .put("name", c.getString(1))
+                        .put("icon", c.getString(2))
+                        .put("color", c.getString(3)),
+                )
+            }
+        }
+        return arr
+    }
+
+    @Synchronized
+    fun addCategory(name: String, icon: String, color: String): Long {
+        val cv = ContentValues()
+        cv.put("name", name)
+        cv.put("icon", icon)
+        cv.put("color", color)
+        cv.put("created_at", System.currentTimeMillis())
+        return writableDatabase.insertOrThrow("categories", null, cv)
+    }
+
+    @Synchronized
+    fun updateCategory(id: Long, name: String, icon: String, color: String): Boolean {
+        val cv = ContentValues()
+        cv.put("name", name)
+        cv.put("icon", icon)
+        cv.put("color", color)
+        return writableDatabase.update("categories", cv, "id = ?", arrayOf(id.toString())) > 0
+    }
+
+    @Synchronized
+    fun deleteCategory(id: Long): Boolean {
+        val db = writableDatabase
+        var fallback: Long? = null
+        db.rawQuery("SELECT id FROM categories WHERE name = ?", arrayOf(DEFAULT_CATEGORY)).use { c ->
+            if (c.moveToFirst()) fallback = c.getLong(0)
+        }
+        val cv = ContentValues()
+        cv.put("category_id", fallback)
+        db.update("transactions", cv, "category_id = ?", arrayOf(id.toString()))
+        return db.delete("categories", "id = ?", arrayOf(id.toString())) > 0
+    }
+
+    @Synchronized
+    fun categoryIdByName(name: String): Long? {
+        val n = name.trim().ifEmpty { DEFAULT_CATEGORY }
+        readableDatabase.rawQuery("SELECT id FROM categories WHERE lower(name) = lower(?)", arrayOf(n)).use { c ->
+            if (c.moveToFirst()) return c.getLong(0)
+        }
+        readableDatabase.rawQuery("SELECT id FROM categories WHERE name = ?", arrayOf(DEFAULT_CATEGORY)).use { c ->
+            if (c.moveToFirst()) return c.getLong(0)
+        }
+        return null
+    }
+
+    // ---------------- transactions ----------------
+
+    private fun txJson(c: Cursor): JSONObject = JSONObject()
+        .put("id", c.getLong(0))
+        .put("amount", c.getDouble(1))
+        .put("kind", c.getString(2))
+        .put("categoryId", if (c.isNull(3)) JSONObject.NULL else c.getLong(3))
+        .put("merchant", c.getString(4))
+        .put("note", c.getString(5))
+        .put("date", c.getString(6))
+        .put("source", c.getString(7))
+        .put("rawJson", c.getString(8))
+        .put("createdAt", c.getLong(9))
+        .put("updatedAt", c.getLong(10))
+        .put("categoryName", if (c.isNull(11)) DEFAULT_CATEGORY else c.getString(11))
+        .put("categoryIcon", if (c.isNull(12)) "📦" else c.getString(12))
+        .put("categoryColor", if (c.isNull(13)) "#6B7280" else c.getString(13))
+
+    private val TX_SELECT =
+        "SELECT t.id, t.amount, t.kind, t.category_id, t.merchant, t.note, t.date, t.source, t.raw_json, t.created_at, t.updated_at, c.name, c.icon, c.color " +
+            "FROM transactions t LEFT JOIN categories c ON c.id = t.category_id "
+
+    @Synchronized
+    fun listTransactions(): JSONArray {
+        val arr = JSONArray()
+        readableDatabase.rawQuery("$TX_SELECT ORDER BY t.date DESC, t.id DESC", null).use { c ->
+            while (c.moveToNext()) arr.put(txJson(c))
+        }
+        return arr
+    }
+
+    @Synchronized
+    fun getTransaction(id: Long): JSONObject? {
+        readableDatabase.rawQuery("$TX_SELECT WHERE t.id = ?", arrayOf(id.toString())).use { c ->
+            if (c.moveToFirst()) return txJson(c)
+        }
+        return null
+    }
+
+    @Synchronized
+    fun addTransaction(o: JSONObject, defaultSource: String = "manual"): Long {
+        val amount = o.optDouble("amount", 0.0)
+        if (amount <= 0.0) throw IllegalArgumentException("amount must be > 0")
+        val kind = if (o.optString("kind") == "income") "income" else "expense"
+        val categoryId = when {
+            o.has("categoryId") && !o.isNull("categoryId") -> o.optLong("categoryId")
+            else -> categoryIdByName(o.optString("categoryName", o.optString("category", DEFAULT_CATEGORY)))
+        }
+        val now = System.currentTimeMillis()
+        val cv = ContentValues()
+        cv.put("amount", amount)
+        cv.put("kind", kind)
+        cv.put("category_id", categoryId)
+        cv.put("merchant", o.optString("merchant", ""))
+        cv.put("note", o.optString("note", ""))
+        cv.put("date", normalizeDate(o.optString("date", "")))
+        cv.put("source", o.optString("source", defaultSource))
+        cv.put("raw_json", o.optString("rawJson", ""))
+        cv.put("created_at", now)
+        cv.put("updated_at", now)
+        return writableDatabase.insertOrThrow("transactions", null, cv)
+    }
+
+    @Synchronized
+    fun updateTransaction(id: Long, o: JSONObject): Boolean {
+        val amount = o.optDouble("amount", 0.0)
+        if (amount <= 0.0) throw IllegalArgumentException("amount must be > 0")
+        val kind = if (o.optString("kind") == "income") "income" else "expense"
+        val categoryId = when {
+            o.has("categoryId") && !o.isNull("categoryId") -> o.optLong("categoryId")
+            else -> categoryIdByName(o.optString("categoryName", o.optString("category", DEFAULT_CATEGORY)))
+        }
+        val cv = ContentValues()
+        cv.put("amount", amount)
+        cv.put("kind", kind)
+        cv.put("category_id", categoryId)
+        cv.put("merchant", o.optString("merchant", ""))
+        cv.put("note", o.optString("note", ""))
+        cv.put("date", normalizeDate(o.optString("date", "")))
+        cv.put("updated_at", System.currentTimeMillis())
+        return writableDatabase.update("transactions", cv, "id = ?", arrayOf(id.toString())) > 0
+    }
+
+    @Synchronized
+    fun deleteTransaction(id: Long): Boolean =
+        writableDatabase.delete("transactions", "id = ?", arrayOf(id.toString())) > 0
+
+    @Synchronized
+    fun logNotification(
+        packageName: String,
+        title: String,
+        content: String,
+        status: String,
+        transactionId: Long?,
+        rawJson: String,
+    ): Long {
+        val cv = ContentValues()
+        cv.put("package_name", packageName)
+        cv.put("title", title)
+        cv.put("content", content)
+        cv.put("received_at", System.currentTimeMillis())
+        cv.put("status", status)
+        if (transactionId != null) cv.put("transaction_id", transactionId)
+        cv.put("raw_json", rawJson)
+        return writableDatabase.insert("notification_log", null, cv)
+    }
+
+    fun normalizeDate(input: String): String {
+        val s = input.trim()
+        if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(s)) return s
+        return today()
+    }
+}
